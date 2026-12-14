@@ -9,3 +9,9 @@ SQLite and one application process keep local startup simple. Parent stores the 
 This version targets a single host. At one million posts and 100,000 daily visitors, measure peak reads, writes and socket concurrency separately. Move to PostgreSQL with cursor pagination, paginate replies in large threads, store files in object storage and use shared TTL storage for CAPTCHA with atomic consumption. Publish committed changes through an outbox and a broker to WebSocket workers. Cache first-page results with invalidation. Rate-limit submissions and CAPTCHA issuance before public exposure. Terminate TLS at a reverse proxy, forward WebSocket upgrades and restrict allowed hosts. Configure trusted proxy addresses before relying on recorded IPs.
 
 Run k6 run -e BASE=http://localhost:3101 load.js against disposable test data. The test measures read traffic only. It does not establish production capacity.
+
+## Event delivery and authorization
+
+The gateway issues a three-minute HS256 guest capability bound to one challenge. Redis SET NX reserves each attempt. Restarting the gateway or app expires outstanding challenges. This is not proof of email ownership. The app is internal and trusts only the gateway to supply client addresses.
+
+Comments are append-only. The worker reads increasing committed IDs and saves its Redis offset after RabbitMQ confirms durable messages. The consumer advances a high-water mark and publishes Redis notifications atomically before acknowledging delivery. Use one worker per database to preserve ordering. A replay after a crash is harmless. Redis stores state in AOF, including replay keys, offsets and a cache generation. A successful write immediately rotates the cache generation. Consumer notifications also invalidate cached pages and trigger WebSocket refreshes. Page entries expire in 30 seconds. Restore all volumes together.

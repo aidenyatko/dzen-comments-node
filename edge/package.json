@@ -1,0 +1,12 @@
+{
+  "name": "margin-edge",
+  "private": true,
+  "dependencies": {
+    "amqplib": "0.10.9",
+    "express": "5",
+    "jsonwebtoken": "9",
+    "redis": "5",
+    "ws": "8",
+    "graphql": "16"
+  }
+}
