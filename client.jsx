@@ -1,0 +1,165 @@
+import React,{useState,useEffect,useRef} from 'react'
+import {createRoot} from 'react-dom/client'
+
+async function api(path,data,signal){
+  const result=await fetch(path,{signal,...(data && {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})})
+  const json=await result.json()
+  if(!result.ok) throw Error(json.error || 'Request failed')
+  return json
+}
+
+function message(body){
+  const doc=new DOMParser().parseFromString('<root>'+body+'</root>','application/xml')
+  if(doc.querySelector('parsererror')) throw Error('Close all tags and escape & as &amp;')
+  function render(node,key){
+    if(node.nodeType===3) return node.textContent
+    const tag=node.nodeName
+    const props={key}
+    if(tag==='a' && /^https?:\/\//i.test(node.getAttribute('href'))){
+      Object.assign(props,{href:node.getAttribute('href'),title:node.getAttribute('title'),target:'_blank',rel:'noreferrer nofollow'})
+    }else if(!['strong','i','code'].includes(tag)) throw Error('Unsupported markup')
+    return React.createElement(tag,props,Array.from(node.childNodes,render))
+  }
+  return Array.from(doc.documentElement.childNodes,render)
+}
+
+function read(file){
+  return new Promise((resolve,reject)=>{
+    const reader=new FileReader()
+    reader.onload=()=>resolve(reader.result)
+    reader.onerror=()=>reject(Error('Cannot open this file'))
+    reader.readAsDataURL(file)
+  })
+}
+
+function Composer({target,cancel,done}){
+  const [captcha,setCaptcha]=useState({})
+  const [error,fail]=useState('')
+  const [preview,show]=useState(null)
+  const [busy,setBusy]=useState(false)
+  const editor=useRef()
+  const form=useRef()
+  async function refresh(){
+    form.current.elements.code.value=''
+    try{setCaptcha(await api('/captcha'))}catch{fail('Could not load CAPTCHA')}
+  }
+  useEffect(()=>{refresh()},[])
+  useEffect(()=>{if(target) editor.current.focus()},[target])
+  function wrap(tag){
+    const el=editor.current
+    const start=el.selectionStart
+    const text=el.value.slice(start,el.selectionEnd)||'text'
+    const open=tag==='a'?'<a href="https://example.org" title="">':'<'+tag+'>'
+    el.setRangeText(open+text+'</'+tag+'>')
+    el.focus()
+    el.setSelectionRange(start+open.length,start+open.length+text.length)
+    show(null)
+  }
+  async function submit(e){
+    e.preventDefault()
+    const el=form.current
+    const draft=e.nativeEvent.submitter.value==='preview'
+    const {file,...data}=Object.fromEntries(new FormData(el))
+    fail('')
+    setBusy(true)
+    try{
+      message(data.body)
+      if(file.size){
+        const allowed={'image/jpeg':/\.jpe?g$/i,'image/png':/\.png$/i,'image/gif':/\.gif$/i,'text/plain':/\.txt$/i}
+        if(!allowed[file.type]?.test(file.name)||file.size>(file.type==='text/plain'?102400:5242880)) throw Error('Use PNG, GIF or JPG up to 5 MB or TXT up to 100 KB')
+        data.attachment=await read(file)
+      }
+      if(draft){
+        await api('/preview',data)
+        show(data)
+      }else{
+        if(!/^[a-z0-9]{5}$/i.test(data.code)) throw Error('Enter the five CAPTCHA characters')
+        await api('/comments',{...data,id:captcha.id,parent:target?.id??null})
+        el.elements.body.value=''
+        el.elements.file.value=''
+        show(null)
+        done()
+      }
+    }catch(err){fail(err.message)}
+    finally{setBusy(false);if(!draft) refresh()}
+  }
+  return <form ref={form} onSubmit={submit} onChange={()=>show(null)}>
+    <h2>{target?'Reply to '+target.name:'Join the discussion'}</h2>
+    {target && <button type="button" onClick={cancel}>Cancel reply ×</button>}
+    <label>User name<input required pattern="[A-Za-z0-9]+" maxLength="64" placeholder="Your name" name="name"/></label>
+    <label>Email<input required type="email" name="email" maxLength="254" placeholder="you@example.com"/></label>
+    <label>Home page <small>Optional</small><input type="url" pattern="https?://.+" name="home" maxLength="500" placeholder="https://"/></label>
+    <label htmlFor="body">Comment</label>
+    <div className="tools">{['strong','i','code','a'].map((tag,i)=><button type="button" key={tag} onClick={()=>wrap(tag)}>{['Bold','Italic','Code','Link'][i]}</button>)}</div>
+    <textarea id="body" name="body" required ref={editor} maxLength="5000" placeholder="Write a comment…"/>
+    <input type="file" name="file" aria-label="Attachment" accept=".txt,.gif,.jpg,.jpeg,.png"/>
+    <label>Verification code</label>
+    <div className="row"><button className="captcha" type="button" onClick={refresh} title="Refresh code"><img src={captcha.image} alt="CAPTCHA"/></button>
+    <input name="code" aria-label="Verification code" placeholder="5 characters" autoComplete="off" maxLength="5"/></div>
+    {error && <p role="alert">{error}</p>}
+    {preview && <article><small>Preview · {preview.name}</small><p>{message(preview.body)}</p></article>}
+    <div className="row"><button disabled={busy} value="preview">Preview</button><button className="primary" disabled={busy} value="post">{target?'Post reply':'Post comment'} ↗</button></div>
+  </form>
+}
+
+function App(){
+  const [sort,order]=useState('created')
+  const [direction,flip]=useState('desc')
+  const [page,go]=useState(1)
+  const [version,reload]=useState(0)
+  const [result,set]=useState({rows:[],count:0})
+  const [target,reply]=useState(null)
+  const [file,view]=useState('')
+  const [live,status]=useState(false)
+  const [error,fail]=useState('')
+  const modal=useRef()
+  const update=()=>reload(n=>n+1)
+  useEffect(()=>{
+    const controller=new AbortController()
+    api('/comments?'+new URLSearchParams({page,sort,direction}),null,controller.signal).then(data=>{set(data);fail('')}).catch(e=>{if(e.name!=='AbortError') fail('Unable to load comments')})
+    return ()=>controller.abort()
+  },[page,sort,direction,version])
+  useEffect(()=>{
+    let socket,timer
+    function connect(){
+      socket=new WebSocket(location.origin.replace(/^http/,'ws')+'/ws')
+      socket.onopen=()=>{status(true);update()}
+      socket.onmessage=update
+      socket.onclose=()=>{status(false);timer=setTimeout(connect,2000)}
+    }
+    connect()
+    return ()=>{clearTimeout(timer);socket.onclose=null;socket.close()}
+  },[])
+  async function open(id){
+    try{const {data}=await api('/files/'+id);view(data);modal.current.showModal()}catch{fail('Could not open attachment')}
+  }
+  const children=new Map()
+  for(const row of result.rows){
+    if(!children.has(row.parent)) children.set(row.parent,[])
+    children.get(row.parent).push(row)
+  }
+  const stack=(children.get(null)||[]).map(row=>[row,0]).reverse()
+  const rows=[]
+  while(stack.length){
+    const [row,depth]=stack.pop()
+    rows.push(<tr key={row.id}><td colSpan="3"><article style={{marginLeft:Math.min(depth,5)*16}} className={depth?'reply':''}>
+      <div className="by"><b>{row.name[0].toUpperCase()}</b>
+      {row.home?<a href={row.home} rel="noreferrer" target="_blank">{row.name}</a>:<strong>{row.name}</strong>}
+      <small>{row.email}</small><time>{new Date(row.created).toLocaleString()}</time></div>
+      <p>{message(row.body)}</p>
+      <button onClick={()=>{reply(row);document.querySelector('form').scrollIntoView({block:'nearest'})}}>↩ Reply</button>
+      {row.file && <button onClick={()=>open(row.id)}>View attachment</button>}
+    </article></td></tr>)
+    for(const child of (children.get(row.id)||[]).reverse()) stack.push([child,depth+1])
+  }
+  return <><header><div><em>“</em> Margin</div><small>{live?'● Live updates':'Connecting…'}</small></header>
+    <main><section><h1>Discussion <sup>{result.count}</sup></h1>
+    {error && <p role="alert">{error}</p>}
+    <table><thead><tr>{['name','email','created'].map((field,i)=><th key={field}><button onClick={()=>{go(1);order(field);flip(sort===field && direction==='asc'?'desc':'asc')}}>{['User name','Email','Date added'][i]} {sort===field?(direction==='asc'?'↑':'↓'):'↕'}</button></th>)}</tr></thead>
+    <tbody>{rows}</tbody></table>
+    {!rows.length && <aside><span>“</span><h2>Start the conversation</h2><p>Be the first to share a thought or ask a question.</p></aside>}
+    {result.count>25 && <div className="row"><button disabled={page===1} onClick={()=>go(page-1)}>Previous</button>{page} / {Math.ceil(result.count/25)}<button disabled={page*25>=result.count} onClick={()=>go(page+1)}>Next</button></div>}
+    </section><Composer target={target} cancel={()=>reply(null)} done={()=>{reply(null);update()}}/></main>
+    <dialog ref={modal} onClick={()=>modal.current.close()}><button>Close ×</button>{file.startsWith('data:image/')?<img src={file} alt="Attachment"/>:<pre>{new TextDecoder().decode(Uint8Array.from(atob(file.split(',')[1]||''),c=>c.charCodeAt(0)))}</pre>}</dialog></>
+}
+createRoot(document.getElementById('root')).render(<App/>)
