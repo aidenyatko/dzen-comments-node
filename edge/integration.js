@@ -23,6 +23,14 @@ async function check(){
   assert.equal(String((await message)[0]),'updated')
   socket.close()
   assert.equal((await (await fetch(base+'/comments')).json()).count,initial.count+1)
+  const graph=async query=>post('/graphql',{query})
+  const feed=await (await graph('{threads(first:1){items{id body}}}')).json()
+  const item=feed.data.threads.items[0]
+  assert.equal(item.body,'Hello')
+  const result=await graph('{replies(parent:'+item.id+'){items{id}} comment(id:'+item.id+'){name}}')
+  assert.equal((await result.json()).data.comment.name,'Tester')
+  assert.equal((await graph('{threads(first:51){next}}')).status,400)
+  assert.equal((await graph('{threads{items{ip}}}')).status,400)
   console.log('JWT, replay protection, cache, queue and live events OK')
 }
 if(process.env.TEST_DATA!=='disposable') throw Error('Requires disposable test database')

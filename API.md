@@ -14,3 +14,12 @@ Example preview request
     {"name":"Jane","email":"jane@example.org","body":"<strong>Hello</strong>"}
 
 - GET /health reports application and worker readiness. GET /comments reports Redis hits via X-Cache.
+
+## GraphQL
+
+POST /graphql accepts JSON containing query, optional variables and operationName. It exposes public read-only fields. IDs are decimal strings. Select up to 50 records per connection, newest IDs first. Pass next as before to continue and stop at null. One operation per request. Named fragment spreads are disabled. Queries are limited to 4096 characters, 400 tokens and 40 fields.
+
+    {"query":"{ threads(first:2) { items { id name body } next } }"}
+    {"query":"query Replies($id:ID!){ comment(id:$id){ name } replies(parent:$id,first:10){ items { id body } next } }","variables":{"id":"1"}}
+
+Use REST for writes and the existing sortable React table. GraphQL reads directly from a read-only database mount.

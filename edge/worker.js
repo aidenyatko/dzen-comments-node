@@ -32,8 +32,8 @@ async function run(){
       channel.ack(message)
     }catch(error){fatal(error)}
   })
-  const db=new DatabaseSync('/data/comments.sqlite',{readOnly:true})
-  db.exec('PRAGMA busy_timeout=5000')
+  const db=new DatabaseSync('/data/comments.sqlite')
+  db.exec('PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; CREATE INDEX IF NOT EXISTS comment_parent_cursor ON comments(parent,id)')
   const next=db.prepare('SELECT id FROM comments WHERE id > ? ORDER BY id LIMIT 256')
   let cursor=Number(await redis.get('published'))
   let heartbeat=0
