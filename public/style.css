@@ -31,8 +31,8 @@ input[type=file]{border:none;padding:7px 0;color:#687089;font-size:13px}
 ::file-selector-button{border:0;background:#f1efff;color:#5545b7;border-radius:6px;padding:8px;cursor:pointer}
 .row{margin:8px 0 0}
 .row input{margin:0;height:50px}
-.captcha{padding:0;overflow:hidden}
-.captcha img{display:block;width:145px}
+.captcha{padding:0;flex:0 0 auto;overflow:hidden}
+.captcha img{display:block;width:min(145px,40vw)}
 form>.row:last-child{margin-top:22px}
 .primary{background:#5744ca;color:white;border-color:transparent;flex:1}
 .primary:hover{background:#4330a6}
@@ -56,3 +56,4 @@ dialog img{display:block;max-width:100%;margin-top:12px}
 dialog::backdrop{background:#17132ba6}
 @keyframes enter{from{opacity:0;transform:translateY(7px)}}
 @media(max-width:820px){main{display:block;margin:20px auto;padding:0 12px}form{width:100%;margin-top:20px;padding:16px}aside{padding:24px 10px}th button{padding:5px 1px;font-size:12px}article{padding:12px}h1{font-size:30px}}
+
