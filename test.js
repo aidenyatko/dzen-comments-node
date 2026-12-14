@@ -9,7 +9,17 @@ require('node:test')('comment lifecycle',async t=>{
     const {id}=await get('/captcha')
     return fetch(url+'/comments',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,code:codes.get(id),name:'Jane',email:'j@example.com',body:'Hi',...data})})
   }
-  for(const body of ['<i>open','<script>bad</script>','<a href="javascript:x">x</a>'])
+  const preview=await fetch(url+'/preview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'Alice',email:'a@example.org',body:"Example xmlns value <a href=\"https://example.org\" title=\"xmlns\"><code><i><strong>Hi &amp; bye</strong></i></code></a>"})})
+  assert.equal(preview.status,200)
+  for(const body of [
+  "<i>open",
+  "<strong><i>x</strong></i>",
+  "<i xmlns=\"urn:extra\">x</i>",
+  "<a href=\"https://example.org\"><a href=\"https://example.net\">x</a></a>",
+  "<code class=\"foo\">x</code>",
+  "<script>bad</script>",
+  "<a href=\"javascript:x\">x</a>"
+])
     assert.equal((await post({body})).status,400)
   assert.equal((await post({code:''})).status,400)
   assert.equal((await post({body:'<strong>Hello</strong>'})).status,201)

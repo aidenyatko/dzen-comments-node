@@ -15,6 +15,8 @@ function message(body){
     if(node.nodeType===3) return node.textContent
     const tag=node.nodeName
     const props={key}
+    const attributes=Array.from(node.attributes||[],a=>a.name)
+    if(tag==='a' ? node.parentElement?.closest('a') || attributes.some(name=>!['href','title'].includes(name)) : attributes.length) throw Error('Unsupported markup')
     if(tag==='a' && /^https?:\/\//i.test(node.getAttribute('href'))){
       Object.assign(props,{href:node.getAttribute('href'),title:node.getAttribute('title'),target:'_blank',rel:'noreferrer nofollow'})
     }else if(!['strong','i','code'].includes(tag)) throw Error('Unsupported markup')
