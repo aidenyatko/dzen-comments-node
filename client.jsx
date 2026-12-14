@@ -71,7 +71,7 @@ function Composer({target,cancel,done}){
       }
       if(draft){
         await api('/preview',data)
-        show(data)
+        if(el.elements.body.value===data.body && el.elements.name.value===data.name) show(data)
       }else{
         if(!/^[a-z0-9]{5}$/i.test(data.code)) throw Error('Enter the five CAPTCHA characters')
         await api('/comments',{...data,id:captcha.id,token:captcha.token,parent:target?.id??null})
@@ -83,7 +83,7 @@ function Composer({target,cancel,done}){
     }catch(err){fail(err.message)}
     finally{setBusy(false);if(!draft) refresh()}
   }
-  return <form ref={form} onSubmit={submit} onChange={()=>show(null)}>
+  return <form ref={form} onSubmit={submit} onChange={event=>{if(['name','body'].includes(event.target.name)) show(null)}}>
     <h2>{target?'Reply to '+target.name:'Join the discussion'}</h2>
     {target && <button type="button" onClick={cancel}>Cancel reply ×</button>}
     <label>User name<input required pattern="[A-Za-z0-9]+" maxLength="64" placeholder="Your name" name="name"/></label>
