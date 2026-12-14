@@ -42,3 +42,7 @@ The default is 100,000 visits with 20 concurrent virtual users. Set VISITS and V
 
 See BENCHMARK.txt for the local k6 summary.
 
+
+## Deployment
+
+See [AWS](aws/README.md) for offline planning and a manual EC2 release. No AWS resources are created by CI.

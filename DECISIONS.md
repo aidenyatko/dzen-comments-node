@@ -19,3 +19,7 @@ Comments are append-only. The worker reads increasing committed IDs and saves it
 ## Large discussions
 
 SQLite WAL allows readers to work while the application commits. The worker installs the (parent,id) index at startup. The gateway uses parameterized keyset queries for recent threads and immediate children. Unlike the compatibility REST table, these reads never fetch an entire subtree. Only one process writes user posts. Benchmark results concern reads on one machine. A popular thread with many replies still makes the legacy table expensive. Use cursor queries for large consumers. Move writes to a replicated relational store before scaling across hosts.
+
+## AWS
+
+One EC2 instance per board keeps SQLite local. Caddy is the only public HTTP listener. Releases transfer the committed source via SSH and keep the broker credential outside the checkout. The design favors a reproducible demonstration over multi-zone failover.
