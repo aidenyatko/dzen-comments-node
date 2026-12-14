@@ -1,0 +1,93 @@
+const express=require('express')
+const jwt=require('jsonwebtoken')
+const {randomBytes}=require('node:crypto')
+const {createClient}=require('redis')
+const {WebSocketServer}=require('ws')
+const redis=createClient({url:'redis://redis:6379'})
+const app=express()
+const secret=randomBytes(48)
+const authority={audience:'comments:create',issuer:'margin'}
+app.disable('x-powered-by')
+app.use(express.json({limit:'8mb'}))
+app.use((req,res,next)=>{
+  res.set('X-Content-Type-Options','nosniff')
+  res.set('Cache-Control','no-store')
+  next()
+})
+
+async function upstream(path,req){
+  const post=req?.method==='POST'
+  const response=await fetch('http://app:8000'+path,{
+    redirect:'error',signal:AbortSignal.timeout(12000),
+    headers:{'content-type':'application/json','user-agent':req?.get('user-agent')||'margin','x-client-ip':req?.ip||'127.0.0.1'},
+    method:post?'POST':'GET',body:post?JSON.stringify(req.body):undefined
+  })
+  return response
+}
+
+async function listing({sort='created',direction='desc',page='1'},res){
+  if(!['created','name','email'].includes(sort)||!['asc','desc'].includes(direction)||!/^[1-9]\d{0,6}$/.test(String(page))) throw Error('Invalid page')
+  const path='/comments?'+new URLSearchParams({sort,direction,page})
+  const key='page:'+(await redis.get('generation')||0)+':'+path
+  const cached=await redis.get(key)
+  if(cached){
+    res.set('X-Cache','HIT')
+    return JSON.parse(cached)
+  }
+  const response=await upstream(path)
+  if(!response.ok) throw Error('Read failed')
+  const data=await response.text()
+  if(data.length<500000 && Number(page)<=100) await redis.set(key,data,{EX:30})
+  res.set('X-Cache','MISS')
+  return JSON.parse(data)
+}
+
+app.get('/health',async(req,res)=>{
+  const ready=await redis.get('worker') && (await upstream('/')).ok
+  res.status(ready?200:503).json({ready:Boolean(ready)})
+})
+app.get('/comments',async(req,res)=>res.json(await listing(req.query,res)))
+app.get('/captcha',async(req,res)=>{
+  const response=await upstream('/captcha',req)
+  if(!response.ok) throw Error('Challenge unavailable')
+  const challenge=await response.json()
+  const token=jwt.sign({sub:challenge.id},secret,{...authority,expiresIn:180})
+  res.json({...challenge,token})
+})
+app.post('/comments',async(req,res,next)=>{
+  let subject
+  try{
+    const token=req.get('authorization')?.match(/^Bearer ([\w.-]+)$/)?.[1]
+    subject=jwt.verify(token,secret,{...authority,algorithms:['HS256']}).sub
+  }catch{}
+  if(!subject || subject!==req.body?.id || !await redis.set('attempt:'+subject,'1',{NX:true,EX:190})){
+    return res.status(401).json({error:'Refresh your verification code'})
+  }
+  next()
+})
+app.use(async(req,res)=>{
+  const allowed=req.method==='GET' && (['/','/style.css','/bundle.js'].includes(req.path)||/^\/files\/\d+$/.test(req.path))
+    || req.method==='POST' && ['/preview','/comments'].includes(req.path)
+  if(!allowed) return res.sendStatus(404)
+  const response=await upstream(req.path,req)
+  if(response.status===201) await redis.incr('generation')
+  res.status(response.status).type(response.headers.get('content-type')||'application/octet-stream').send(Buffer.from(await response.arrayBuffer()))
+})
+app.use((err,req,res,next)=>{
+  const status=err.status||(err.message==='Invalid page'?400:503)
+  if(status>=500) console.error(err)
+  res.status(status).json({error:status>=500?'Service unavailable':'Invalid request'})
+})
+
+async function main(){
+  redis.on('error',console.error)
+  await redis.connect()
+  const subscriber=redis.duplicate()
+  subscriber.on('error',console.error)
+  await subscriber.connect()
+  const sockets=new WebSocketServer({server:app.listen(8000),path:'/ws',maxPayload:1024})
+  await subscriber.subscribe('updates',()=>{
+    for(const socket of sockets.clients) if(socket.readyState===1) socket.send('updated')
+  })
+}
+main().catch(error=>{console.error(error);process.exit(1)})

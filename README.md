@@ -18,3 +18,7 @@ Upload a UTF-8 TXT up to 100 KiB or a JPEG, GIF or PNG up to 5 MiB and 20 megapi
 Import schema.sql into MySQL Workbench via File → Import → Reverse Engineer MySQL Create Script. It describes the equivalent MySQL model. The application initializes SQLite automatically.
 
 See [API](API.md) and [decisions](DECISIONS.md).
+
+## Services
+
+Compose starts the application, an HTTP and WebSocket gateway, a worker, Redis and RabbitMQ. Only the gateway binds to loopback. Wait for GET /health to return 200. Use docker compose up -d --build --wait for a background start. Set BROKER_PASSWORD to a random value before the first start outside local development. Keep all three volumes together during backup and restore.

@@ -3,7 +3,14 @@ on: push
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - run: docker compose build
-      - run: docker compose run --rm app sh test.sh
+      - run: docker compose run --rm --no-deps app sh test.sh
+      - run: docker compose up -d --wait --wait-timeout 180
+      - run: docker compose exec -T -e TEST_DATA=disposable worker node integration.js
+      - if: failure()
+        run: docker compose logs --tail 50
+      - if: always()
+        run: docker compose down -v
