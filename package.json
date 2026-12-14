@@ -1,0 +1,13 @@
+{
+  "name": "dzen-node",
+  "private": true,
+  "dependencies": {
+    "express": "5",
+    "sequelize": "6",
+    "sqlite3": "5",
+    "ws": "8",
+    "sharp": "0.34",
+    "saxes": "6",
+    "validator": "13"
+  }
+}
