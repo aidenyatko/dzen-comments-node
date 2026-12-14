@@ -60,3 +60,8 @@ dialog::backdrop{background:#17132ba6}
 .parent:hover{text-decoration:underline}
 article:target{border-color:#6252c0;box-shadow:0 0 0 3px #eae6ff}
 article[id]{scroll-margin-top:24px}
+.account{position:relative;font-size:14px;letter-spacing:0}
+.session{position:absolute;right:0;top:48px;z-index:3;width:min(355px,92vw);max-width:92vw;box-shadow:0 12px 36px #20204027}
+.session small{color:#687089;font-weight:400}
+input:read-only{background:#f7f8fc}
+@media(max-width:550px){header{gap:5px}header>small{display:none}.account strong{max-width:80px;overflow:hidden;text-overflow:ellipsis}}

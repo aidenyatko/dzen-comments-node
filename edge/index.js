@@ -7,6 +7,7 @@ const redis=createClient({url:'redis://redis:6379'})
 const app=express()
 if(process.env.BEHIND_CADDY==='1') app.set('trust proxy',1)
 const secret=randomBytes(48)
+const sessions=new (require('./sessions'))(redis,secret)
 const authority={audience:'comments:create',issuer:'margin'}
 app.disable('x-powered-by')
 app.use(express.json({limit:'8mb'}))
@@ -43,6 +44,7 @@ async function listing({sort='created',direction='desc',page='1'},res){
   return data
 }
 
+app.all('/auth/:action',(req,res)=>sessions.handle(req,res))
 app.post('/graphql',require('./graph')())
 app.get('/health',async(req,res)=>{
   const ready=await redis.get('worker') && (await upstream('/')).ok
@@ -57,6 +59,12 @@ app.get('/captcha',async(req,res)=>{
   res.json({...challenge,token})
 })
 app.post('/comments',async(req,res,next)=>{
+  delete req.body.author_id
+  if(req.body.member || sessions.cookie(req,'node_access')){
+    const user=await sessions.resolve(req)
+    if(!user)return res.status(401).json({code:'session_expired',error:'Sign in again'})
+    Object.assign(req.body,{name:user.name,email:user.email,author_id:user.id})
+  }
   let subject
   try{
     const token=req.get('authorization')?.match(/^Bearer ([\w.-]+)$/)?.[1]
@@ -93,4 +101,3 @@ async function main(){
   })
 }
 main().catch(error=>{console.error(error);process.exit(1)})
-

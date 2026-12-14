@@ -6,7 +6,7 @@ const db=new Sequelize(process.env.PGDATABASE,process.env.PGUSER,process.env.PGP
 const required=type=>({type,allowNull:false})
 class Comment extends Model {}
 Comment.init({
-  name:required(DataTypes.STRING(64)), email:required(DataTypes.STRING(254)),
+  author_id:DataTypes.INTEGER, name:required(DataTypes.STRING(64)), email:required(DataTypes.STRING(254)),
   home:required(DataTypes.STRING(500)), created:required(DataTypes.BIGINT),
   body:required(DataTypes.TEXT), attachment:required(DataTypes.TEXT),
   parent:{type:DataTypes.INTEGER,references:{model:'comments',key:'id'}},
@@ -21,7 +21,7 @@ class CommentRepository {
   async list(query){
   const {sort='created',direction='desc',page='1'}=query
   check(['name','email','created'].includes(sort) && ['asc','desc'].includes(direction) && /^[1-9]\d{0,6}$/.test(page))
-  const attributes={exclude:['ip','agent','attachment']}
+  const attributes={exclude:['ip','agent','attachment','author_id']}
   const {rows,count}=await this.model.findAndCountAll({where:{root:null},attributes,order:[[sort,direction],['id',direction]],limit:25,offset:(page-1)*25})
   const replies=await this.model.findAll({where:{root:{[Op.in]:rows.map(r=>r.id)}},attributes,order:[['id','ASC']]})
   const result=rows.concat(replies)
@@ -47,7 +47,7 @@ class CommentService {
   check(parent===null || Number.isSafeInteger(parent))
   const target=parent===null ? null : await this.repository.get(parent)
   check(parent===null || target)
-  return this.repository.create({name,email,home,body,parent,root:target?.root??parent,created:Date.now(),ip:req.get("x-client-ip")||req.ip,agent:(req.get('user-agent')||'').slice(0,512),attachment:await this.files.decode(attachment)})
+  return this.repository.create({author_id:req.body.author_id??null,name,email,home,body,parent,root:target?.root??parent,created:Date.now(),ip:req.get("x-client-ip")||req.ip,agent:(req.get('user-agent')||'').slice(0,512),attachment:await this.files.decode(attachment)})
   }
 }
 module.exports={db,CommentRepository,CommentService}
