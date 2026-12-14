@@ -1,5 +1,12 @@
+CREATE TABLE accounts (
+  id INTEGER PRIMARY KEY AUTO_INCREMENT,
+  name VARCHAR(64) NOT NULL UNIQUE,
+  email VARCHAR(254) NOT NULL UNIQUE,
+  password_hash VARCHAR(256) NOT NULL
+);
 CREATE TABLE comments (
   id INTEGER PRIMARY KEY AUTO_INCREMENT,
+  author_id INTEGER,
   parent INTEGER,
   root INTEGER,
   name VARCHAR(64) NOT NULL,
@@ -14,6 +21,7 @@ CREATE TABLE comments (
   INDEX comment_created(root,created,id),
   INDEX comment_name(root,name,id),
   INDEX comment_email(root,email,id),
+  FOREIGN KEY (author_id) REFERENCES accounts(id) ON DELETE SET NULL,
   FOREIGN KEY (parent) REFERENCES comments(id) ON DELETE CASCADE,
   FOREIGN KEY (root) REFERENCES comments(id) ON DELETE CASCADE
 );
