@@ -1,1 +1,1 @@
-DB=:memory: node --test test.js
+PGDATABASE=margin_test node --test test.js

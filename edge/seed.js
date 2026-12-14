@@ -1,17 +1,17 @@
-const {DatabaseSync}=require('node:sqlite')
+const {Client}=require('pg')
 const {createClient}=require('redis')
 async function seed(){
   if(process.env.TEST_DATA!=='disposable') throw Error('Use an isolated Compose project')
-  const db=new DatabaseSync('/data/comments.sqlite')
+  const db=new Client()
+  await db.connect()
   const redis=createClient({url:'redis://redis:6379'})
   await redis.connect()
   if(await redis.get('worker')) throw Error('Stop worker and wait for the heartbeat to expire')
-  db.exec('BEGIN IMMEDIATE')
-  if(db.prepare('SELECT id FROM comments LIMIT 1').get()) throw Error('Database must be empty')
-  db.exec(`
-    WITH RECURSIVE sequence(i) AS (
-      SELECT 1 UNION ALL SELECT i+1 FROM sequence WHERE i<1000000
-    )
+  await db.query('BEGIN')
+  await db.query('LOCK TABLE comments IN EXCLUSIVE MODE')
+  if((await db.query('SELECT id FROM comments LIMIT 1')).rowCount) throw Error('Database must be empty')
+  await db.query(`
+    ALTER TABLE comments DISABLE TRIGGER comment_created_event;
     INSERT INTO comments(id,parent,root,name,email,home,body,created,ip,agent,attachment)
     SELECT i,
       CASE WHEN i%5<>1 THEN i-((i-1)%5) END,
@@ -19,13 +19,15 @@ async function seed(){
       'Visitor'||((i-1)%100000+1),
       'visitor'||((i-1)%100000+1)||'@example.org','',
       'Sample discussion entry '||i,1700000000000+i,'127.0.0.1','fixture',''
-    FROM sequence;
+    FROM generate_series(1,1000000) AS sequence(i);
+    SELECT setval(pg_get_serial_sequence('comments','id'),1000000);
+    ALTER TABLE comments ENABLE TRIGGER comment_created_event;
     COMMIT;
     ANALYZE;
   `)
-  console.log(db.prepare('SELECT COUNT(*) AS posts,COUNT(DISTINCT name) AS authors,SUM(parent IS NULL) AS threads FROM comments').get())
-  db.close()
-  await redis.mSet({published:'1000000',processed:'1000000',generation:'1000000'})
+  console.log((await db.query('SELECT COUNT(*) AS posts,COUNT(DISTINCT name) AS authors,COUNT(*) FILTER(WHERE parent IS NULL) AS threads FROM comments')).rows)
+  await db.end()
+  await redis.incr('generation')
   await redis.quit()
 }
 seed().catch(error=>{console.error(error);process.exit(1)})

@@ -34,7 +34,7 @@ app.post('/comments',async(req,res)=>{
 app.use((err,req,res,next)=>res.status(400).json({error:err.message==='Incorrect or expired CAPTCHA'?err.message:'Check your fields, markup and attachment'}))
 let sockets
 async function start(port){
-  await db.sync()
+  await db.authenticate()
   const server=app.listen(port)
   sockets=new WebSocketServer({server,path:'/ws'})
   return server

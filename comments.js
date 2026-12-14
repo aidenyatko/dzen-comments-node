@@ -1,14 +1,18 @@
 const {Sequelize,DataTypes,Model,Op}=require('sequelize')
 const {check}=require('./validation')
-const db = new Sequelize({ dialect:'sqlite', storage:process.env.DB || '/data/comments.sqlite', logging:false })
+const db=new Sequelize(process.env.PGDATABASE,process.env.PGUSER,process.env.PGPASSWORD,{
+  host:process.env.PGHOST, dialect:'postgres', logging:false
+})
+const required=type=>({type,allowNull:false})
 class Comment extends Model {}
 Comment.init({
-  name:DataTypes.STRING, email:DataTypes.STRING, home:DataTypes.STRING,
-  created:DataTypes.BIGINT, body:DataTypes.TEXT, attachment:DataTypes.TEXT,
+  name:required(DataTypes.STRING(64)), email:required(DataTypes.STRING(254)),
+  home:required(DataTypes.STRING(500)), created:required(DataTypes.BIGINT),
+  body:required(DataTypes.TEXT), attachment:required(DataTypes.TEXT),
   parent:{type:DataTypes.INTEGER,references:{model:'comments',key:'id'}},
-  root:DataTypes.INTEGER, ip:DataTypes.STRING, agent:DataTypes.STRING
-}, {sequelize:db, tableName:'comments', timestamps:false,
-  indexes:['created','name','email'].map(field=>({fields:['root',field]}))})
+  root:{type:DataTypes.INTEGER,references:{model:'comments',key:'id'}},
+  ip:required(DataTypes.STRING(64)), agent:required(DataTypes.STRING(512))
+}, {sequelize:db, tableName:'comments',timestamps:false})
 
 class CommentRepository {
   constructor(model=Comment){ this.model=model }
@@ -23,7 +27,7 @@ class CommentRepository {
   const result=rows.concat(replies)
   const files=await this.model.findAll({attributes:['id'],where:{id:result.map(r=>r.id),attachment:{[Op.ne]:''}}})
   const ids=new Set(files.map(f=>f.id))
-  return {count,rows:result.map(r=>({...r.toJSON(),file:ids.has(r.id)}))}
+  return {count,rows:result.map(r=>({...r.toJSON(),created:Number(r.created),file:ids.has(r.id)}))}
   }
 }
 
