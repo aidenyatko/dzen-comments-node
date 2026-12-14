@@ -2,7 +2,7 @@ import React,{useState,useEffect,useRef} from 'react'
 import {createRoot} from 'react-dom/client'
 
 async function api(path,data,signal){
-  const result=await fetch(path,{signal,...(data && {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})})
+  const result=await fetch(path,{signal,...(data && {method:'POST',headers:{'Content-Type':'application/json',...(data.token?{Authorization:'Bearer '+data.token}:{})},body:JSON.stringify({...data,token:undefined})})})
   const json=await result.json()
   if(!result.ok) throw Error(json.error || 'Request failed')
   return json
@@ -74,7 +74,7 @@ function Composer({target,cancel,done}){
         show(data)
       }else{
         if(!/^[a-z0-9]{5}$/i.test(data.code)) throw Error('Enter the five CAPTCHA characters')
-        await api('/comments',{...data,id:captcha.id,parent:target?.id??null})
+        await api('/comments',{...data,id:captcha.id,token:captcha.token,parent:target?.id??null})
         el.elements.body.value=''
         el.elements.file.value=''
         show(null)

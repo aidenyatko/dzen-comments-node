@@ -1,0 +1,20 @@
+services:
+  edge:
+    environment:
+      BEHIND_CADDY: "1"
+  caddy:
+    image: caddy:2-alpine
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN}
+    volumes:
+      - ./aws/Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+      - config:/config
+    depends_on:
+      edge:
+        condition: service_healthy
+volumes:
+  certificates:
+  config:

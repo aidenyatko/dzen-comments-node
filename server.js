@@ -90,7 +90,7 @@ app.post('/comments',async(req,res)=>{
   check(parent===null || Number.isSafeInteger(parent))
   const target=parent===null ? null : await Comment.findByPk(parent)
   check(parent===null || target)
-  const row=await Comment.create({name,email,home,body,parent,root:target?.root??parent,created:Date.now(),ip:req.ip,agent:(req.get('user-agent')||'').slice(0,512),attachment:await file(attachment)})
+  const row=await Comment.create({name,email,home,body,parent,root:target?.root??parent,created:Date.now(),ip:req.get("x-client-ip")||req.ip,agent:(req.get('user-agent')||'').slice(0,512),attachment:await file(attachment)})
   res.status(201).json({id:row.id})
   for(const client of sockets.clients) if(client.readyState===1) client.send('updated')
 })
@@ -104,4 +104,5 @@ async function start(port){
 }
 if(require.main===module) start(8000)
 module.exports={start,codes,db}
+
 

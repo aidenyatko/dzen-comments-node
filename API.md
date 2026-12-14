@@ -2,9 +2,9 @@
 
 All paths share the UI origin. Use application/json for requests. Validation errors return HTTP 400.
 
-- GET /captcha returns id and image (PNG data URL). One submission per challenge, valid for three minutes.
+- GET /captcha returns token (JWT), id and image (PNG data URL). One submission per challenge, valid for three minutes.
 - POST /preview validates name, email, optional home and body. Returns body. Allowed XML elements are i, code, strong and a with an HTTP(S) href and optional title.
-- POST /comments accepts the preview fields plus id, code, optional integer parent and optional attachment (base64 data URL for image/png, image/jpeg, image/gif or text/plain). Returns HTTP 201 and the new integer id.
+- POST /comments requires Authorization: Bearer <token> from the same challenge. Invalid, expired or replayed tokens return 401. The JSON body accepts the preview fields plus id, code, optional integer parent and optional attachment (base64 data URL for image/png, image/jpeg, image/gif or text/plain). Returns HTTP 201 and the new integer id.
 - GET /comments?page=1&sort=created&direction=desc returns count of root posts and rows for the selected roots and their descendants. Sort by name, email or created with asc or desc. Timestamps are Unix milliseconds.
 - GET /files/{id} returns data as a data URL or HTTP 404.
 - WS /ws sends updated after insertion. Fetch the current page again.
@@ -12,3 +12,14 @@ All paths share the UI origin. Use application/json for requests. Validation err
 Example preview request
 
     {"name":"Jane","email":"jane@example.org","body":"<strong>Hello</strong>"}
+
+- GET /health reports application and worker readiness. GET /comments reports Redis hits via X-Cache.
+
+## GraphQL
+
+POST /graphql accepts JSON containing query, optional variables and operationName. It exposes public read-only fields. IDs are decimal strings. Select up to 50 records per connection, newest IDs first. Pass next as before to continue and stop at null. One operation per request. Named fragment spreads are disabled. Queries are limited to 4096 characters, 400 tokens and 40 fields.
+
+    {"query":"{ threads(first:2) { items { id name body } next } }"}
+    {"query":"query Replies($id:ID!){ comment(id:$id){ name } replies(parent:$id,first:10){ items { id body } next } }","variables":{"id":"1"}}
+
+Use REST for writes and the existing sortable React table. GraphQL reads directly from a read-only database mount.

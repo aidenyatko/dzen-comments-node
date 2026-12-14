@@ -10,6 +10,7 @@ CREATE TABLE comments (
  ip VARCHAR(64) NOT NULL,
  agent VARCHAR(512) NOT NULL,
  attachment MEDIUMTEXT NOT NULL,
- INDEX(root, created), INDEX(root, name), INDEX(root, email),
+ INDEX(parent, id), INDEX(root, created), INDEX(root, name), INDEX(root, email),
  FOREIGN KEY (parent) REFERENCES comments(id)
 );
+
