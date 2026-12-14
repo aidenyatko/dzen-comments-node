@@ -6,6 +6,11 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      - run: python -m pip install cfn-lint
+      - run: cfn-lint aws/stack.yaml
+      - run: bash -n aws/start.sh
+      - run: python aws/deploy.py plan --stack demo --region eu-central-1 --vpc vpc-demo --subnet subnet-demo --key-name demo --admin-ip 192.0.2.1
+      - run: DOMAIN=comments.example.org docker compose -f compose.yaml -f aws/https.yaml config -q
       - run: docker compose build
       - run: docker compose run --rm --no-deps app sh test.sh
       - run: docker compose up -d --wait --wait-timeout 180

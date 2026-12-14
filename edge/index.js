@@ -5,6 +5,7 @@ const {createClient}=require('redis')
 const {WebSocketServer}=require('ws')
 const redis=createClient({url:'redis://redis:6379'})
 const app=express()
+if(process.env.BEHIND_CADDY==='1') app.set('trust proxy',1)
 const secret=randomBytes(48)
 const authority={audience:'comments:create',issuer:'margin'}
 app.disable('x-powered-by')
@@ -92,3 +93,4 @@ async function main(){
   })
 }
 main().catch(error=>{console.error(error);process.exit(1)})
+

@@ -1,0 +1,64 @@
+services:
+  app:
+    build: .
+    volumes: ["data:/data"]
+    restart: unless-stopped
+  redis:
+    image: redis:7-alpine
+    command: redis-server --appendonly yes
+    volumes: ["cache:/data"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 2s
+      retries: 30
+  rabbit:
+    image: rabbitmq:4-alpine
+    hostname: rabbit
+    environment:
+      RABBITMQ_DEFAULT_USER: board
+      RABBITMQ_DEFAULT_PASS: ${BROKER_PASSWORD:-local-board}
+    volumes: ["messages:/var/lib/rabbitmq"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "rabbitmq-diagnostics -q check_running && rabbitmq-diagnostics -q check_port_connectivity"]
+      interval: 6s
+      timeout: 12s
+      retries: 30
+  worker:
+    build: ./edge
+    command: node worker.js
+    environment:
+      BROKER_PASSWORD: ${BROKER_PASSWORD:-local-board}
+    volumes: ["data:/data"]
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_started
+      redis:
+        condition: service_healthy
+      rabbit:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "process.exit(Date.now()-require('fs').statSync('/tmp/ready').mtimeMs<15000?0:1)"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  edge:
+    volumes: ["data:/data:ro"]
+    build: ./edge
+    restart: unless-stopped
+    ports: ["127.0.0.1:PORT:8000"]
+    depends_on:
+      worker:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8000/health').then(r=>process.exit(r.ok?0:1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+volumes:
+  data:
+  cache:
+  messages:
