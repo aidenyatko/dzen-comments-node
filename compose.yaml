@@ -46,6 +46,7 @@ services:
       timeout: 3s
       retries: 20
   edge:
+    volumes: ["data:/data:ro"]
     build: ./edge
     restart: unless-stopped
     ports: ["127.0.0.1:3101:8000"]
@@ -61,5 +62,4 @@ volumes:
   data:
   cache:
   messages:
-
 

@@ -32,21 +32,22 @@ async function listing({sort='created',direction='desc',page='1'},res){
   const cached=await redis.get(key)
   if(cached){
     res.set('X-Cache','HIT')
-    return JSON.parse(cached)
+    return cached
   }
   const response=await upstream(path)
   if(!response.ok) throw Error('Read failed')
   const data=await response.text()
   if(data.length<500000 && Number(page)<=100) await redis.set(key,data,{EX:30})
   res.set('X-Cache','MISS')
-  return JSON.parse(data)
+  return data
 }
 
+app.post('/graphql',require('./graph')())
 app.get('/health',async(req,res)=>{
   const ready=await redis.get('worker') && (await upstream('/')).ok
   res.status(ready?200:503).json({ready:Boolean(ready)})
 })
-app.get('/comments',async(req,res)=>res.json(await listing(req.query,res)))
+app.get('/comments',async(req,res)=>res.type("json").send(await listing(req.query,res)))
 app.get('/captcha',async(req,res)=>{
   const response=await upstream('/captcha',req)
   if(!response.ok) throw Error('Challenge unavailable')
