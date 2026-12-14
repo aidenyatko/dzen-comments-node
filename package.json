@@ -4,7 +4,8 @@
   "dependencies": {
     "express": "5",
     "sequelize": "6",
-    "sqlite3": "5",
+    "pg": "8",
+    "pg-hstore": "2",
     "ws": "8",
     "sharp": "0.34",
     "saxes": "6",

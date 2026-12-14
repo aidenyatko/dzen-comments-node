@@ -1,6 +1,8 @@
 const {start,codes,db}=require('./server')
 const assert=require('node:assert/strict')
 require('node:test')('comment lifecycle',async t=>{
+  if(process.env.PGDATABASE!=='margin_test') throw Error('Test database required')
+  await db.sync({force:true})
   const server=await start(0)
   t.after(async()=>{server.close();await db.close()})
   const url='http://localhost:'+server.address().port

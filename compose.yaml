@@ -1,12 +1,35 @@
+x-db: &db
+  PGHOST: db
+  PGDATABASE: margin
+  PGUSER: margin
+  PGPASSWORD: ${DB_PASSWORD:-local-database}
 services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: margin
+      POSTGRES_USER: margin
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-local-database}
+    volumes:
+      - postgres:/var/lib/postgresql/data
+      - ./postgres.sql:/docker-entrypoint-initdb.d/01-comments.sql:ro
+      - ./test-database.sql:/docker-entrypoint-initdb.d/02-test.sql:ro
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "margin", "-d", "margin"]
+      interval: 3s
+      retries: 40
   app:
     build: .
-    volumes: ["data:/data"]
+    environment: *db
+    depends_on:
+      db:
+        condition: service_healthy
     restart: unless-stopped
   redis:
     image: redis:7-alpine
     command: redis-server --appendonly yes
-    volumes: ["cache:/data"]
+    volumes: ["state:/data"]
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
@@ -19,7 +42,7 @@ services:
     environment:
       RABBITMQ_DEFAULT_USER: board
       RABBITMQ_DEFAULT_PASS: ${BROKER_PASSWORD:-local-board}
-    volumes: ["messages:/var/lib/rabbitmq"]
+    volumes: ["broker:/var/lib/rabbitmq"]
     restart: unless-stopped
     healthcheck:
       test: ["CMD-SHELL", "rabbitmq-diagnostics -q check_running && rabbitmq-diagnostics -q check_port_connectivity"]
@@ -30,8 +53,9 @@ services:
     build: ./edge
     command: node worker.js
     environment:
+      <<: *db
       BROKER_PASSWORD: ${BROKER_PASSWORD:-local-board}
-    volumes: ["data:/data"]
+
     restart: unless-stopped
     depends_on:
       app:
@@ -46,7 +70,7 @@ services:
       timeout: 3s
       retries: 20
   edge:
-    volumes: ["data:/data:ro"]
+    environment: *db
     build: ./edge
     restart: unless-stopped
     ports: ["127.0.0.1:3101:8000"]
@@ -59,7 +83,6 @@ services:
       timeout: 3s
       retries: 20
 volumes:
-  data:
-  cache:
-  messages:
-
+  postgres:
+  state:
+  broker:
