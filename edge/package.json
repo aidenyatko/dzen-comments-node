@@ -3,7 +3,6 @@
   "private": true,
   "dependencies": {
     "amqplib": "0.10.9",
-    "dzen-node": "file:..",
     "express": "5",
     "graphql": "16",
     "jsonwebtoken": "9",
