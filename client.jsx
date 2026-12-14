@@ -132,7 +132,7 @@ function Composer({target,cancel,done,user}){
     <h2>{target?'Reply to '+target.name:'Join the discussion'}</h2>
     {target && <button type="button" onClick={cancel}>Cancel reply ×</button>}
     <label>User name<input required pattern="[A-Za-z0-9]+" maxLength="64" placeholder="Your name" name="name" defaultValue={user?.name} readOnly={!!user}/></label>
-    <label>Email<input required type="email" name="email" defaultValue={user?.email} readOnly={!!user} maxLength="254" placeholder="you@example.com"/></label>
+    <label>Email <small>Public on comments</small><input required type="email" name="email" defaultValue={user?.email} readOnly={!!user} maxLength="254" placeholder="you@example.com"/></label>
     <label>Home page <small>Optional</small><input type="url" pattern="https?://.+" name="home" maxLength="500" placeholder="https://"/></label>
     <label htmlFor="body">Comment</label>
     <div className="tools">{['strong','i','code','a'].map((tag,i)=><button type="button" key={tag} onClick={()=>wrap(tag)}>{['Bold','Italic','Code','Link'][i]}</button>)}</div>

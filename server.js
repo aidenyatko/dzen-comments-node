@@ -31,7 +31,7 @@ app.post('/comments',async(req,res)=>{
   res.status(201).json({id:row.id})
   for(const client of sockets.clients) if(client.readyState===1) client.send('updated')
 })
-app.use((err,req,res,next)=>res.status(400).json({error:err.message==='Incorrect or expired CAPTCHA'?err.message:'Check your fields, markup and attachment'}))
+app.use((err,req,res,next)=>res.status(err.name.startsWith('Sequelize')?503:400).json({error:err.message==='Incorrect or expired CAPTCHA'?err.message:'Check your fields, markup and attachment'}))
 let sockets
 async function start(port){
   await db.authenticate()
