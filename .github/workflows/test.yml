@@ -19,6 +19,7 @@ jobs:
         with:
           node-version: '22'
       - run: node session-test.cjs 3101
+      - run: node http-test.cjs 3101
       - if: failure()
         run: docker compose logs --tail 50
       - if: always()

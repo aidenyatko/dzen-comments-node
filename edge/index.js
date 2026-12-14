@@ -10,6 +10,9 @@ const secret=randomBytes(48)
 const sessions=new (require('./sessions'))(redis,secret)
 const authority={audience:'comments:create',issuer:'margin'}
 app.disable('x-powered-by')
+const RequestPolicy=require('./http')
+const policy=new RequestPolicy(redis,secret)
+app.use(policy.handle.bind(policy))
 app.use(express.json({limit:'8mb'}))
 app.use((req,res,next)=>{
   res.set('X-Content-Type-Options','nosniff')
@@ -85,19 +88,19 @@ app.use(async(req,res)=>{
 })
 app.use((err,req,res,next)=>{
   const status=err.status||(err.message==='Invalid page'?400:503)
-  if(status>=500) console.error(err)
+
   res.status(status).json({error:status>=500?'Service unavailable':'Invalid request'})
 })
 
 async function main(){
-  redis.on('error',console.error)
+  redis.on('error',()=>console.error(JSON.stringify({event:'redis_unavailable'})))
   await redis.connect()
   const subscriber=redis.duplicate()
-  subscriber.on('error',console.error)
+  subscriber.on('error',()=>console.error(JSON.stringify({event:'redis_unavailable'})))
   await subscriber.connect()
   const sockets=new WebSocketServer({server:app.listen(8000),path:'/ws',maxPayload:1024})
   await subscriber.subscribe('updates',()=>{
     for(const socket of sockets.clients) if(socket.readyState===1) socket.send('updated')
   })
 }
-main().catch(error=>{console.error(error);process.exit(1)})
+main().catch(error=>{console.error(JSON.stringify({event:'startup_failed'}));process.exit(1)})
