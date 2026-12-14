@@ -133,6 +133,16 @@ function App(){
   async function open(id){
     try{const {data}=await api('/files/'+id);view(data);modal.current.showModal()}catch{fail('Could not open attachment')}
   }
+  const [collapsed,collapse]=useState(new Set())
+  function toggle(id){
+    collapse(previous=>{
+      const next=new Set(previous)
+      if(next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+  const lookup=new Map(result.rows.map(row=>[row.id,row]))
   const children=new Map()
   for(const row of result.rows){
     if(!children.has(row.parent)) children.set(row.parent,[])
@@ -142,14 +152,19 @@ function App(){
   const rows=[]
   while(stack.length){
     const [row,depth]=stack.pop()
-    rows.push(<tr key={row.id}><td colSpan="3"><article style={{marginLeft:Math.min(depth,5)*16}} className={depth?'reply':''}>
+    const parent=lookup.get(row.parent)
+    const hidden=collapsed.has(row.id)
+    rows.push(<tr key={row.id}><td colSpan="3"><article id={'post-'+row.id} tabIndex={-1} style={{marginLeft:Math.min(depth,5)*16}} className={depth?'reply':''}>
       <div className="by"><b>{row.name[0].toUpperCase()}</b>
       {row.home?<a href={row.home} rel="noreferrer" target="_blank">{row.name}</a>:<strong>{row.name}</strong>}
       <small>{row.email}</small><time>{new Date(row.created).toLocaleString()}</time></div>
+      {parent && <a className="parent" href={'#post-'+parent.id}>↑ In reply to {parent.name} · #{parent.id}</a>}
       <p>{message(row.body)}</p>
-      <button onClick={()=>{reply(row);document.querySelector('form').scrollIntoView({block:'nearest'})}}>↩ Reply</button>
+      {children.has(row.id) && <button aria-expanded={!hidden} onClick={()=>toggle(row.id)}>{hidden?'Show replies':'Hide replies'}</button>}
+      <button onClick={()=>{if(hidden) toggle(row.id);reply(row);document.querySelector('form').scrollIntoView({block:'nearest'})}}>↩ Reply</button>
       {row.file && <button onClick={()=>open(row.id)}>View attachment</button>}
     </article></td></tr>)
+    if(hidden) continue
     for(const child of (children.get(row.id)||[]).reverse()) stack.push([child,depth+1])
   }
   return <><header><div><em>“</em> Margin</div><small>{live?'● Live updates':'Connecting…'}</small></header>
