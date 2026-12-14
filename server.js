@@ -60,7 +60,7 @@ app.get('/captcha', async(req,res)=>{
   const code=Array.from({length:5},()=> 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[randomInt(32)]).join('')
   codes.set(id,code)
   setTimeout(()=>codes.delete(id),180000).unref()
-  const svg='<svg width="160" height="50"><rect width="160" height="50" fill="#edf1ff"/><text x="14" y="36" font-family="DejaVu Sans" font-size="30" letter-spacing="5">'+code+'</text><path d="M0 30L160 14" stroke="#9685cf"/></svg>'
+  const svg='<svg width="160" height="50"><rect width="160" height="50" fill="#edf1ff"/><text x="14" y="36" font-family="DejaVu Sans Mono" font-size="30" letter-spacing="4">'+code+'</text><path d="M0 30L160 14" stroke="#9685cf"/></svg>'
   const image=await sharp(Buffer.from(svg)).png().toBuffer()
   res.set('Cache-Control','no-store').json({id,image:'data:image/png;base64,'+image.toString('base64')})
 })
@@ -104,3 +104,4 @@ async function start(port){
 }
 if(require.main===module) start(8000)
 module.exports={start,codes,db}
+
