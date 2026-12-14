@@ -8,6 +8,17 @@ async function check(){
     assert.ok(data.code && data.error && data.requestId)
     assert.equal(data.requestId,response.headers.get('x-request-id'))
   }
+  let limited=false
+  for(let i=0;i<21;i++){
+    const r=await fetch(base+'/comments',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})
+    if(r.status===429){
+      assert.equal(r.headers.get('retry-after'),'60')
+      assert.equal((await r.json()).code,'rate_limited')
+      limited=true
+      break
+    }
+  }
+  assert.ok(limited)
   console.log('Error contract and request IDs OK')
 }
 check().catch(error=>{console.error(error);process.exit(1)})

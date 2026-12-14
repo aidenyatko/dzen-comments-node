@@ -1,0 +1,7 @@
+# Data handling
+
+Use synthetic names and email addresses for demonstrations. Posts and attachments are public, including email, home page and name. Do not post sensitive information. Account email addresses become public on posting. Login does not prove email ownership.
+
+New comments store a keyed SHA-256 pseudonym of the network address in the legacy ip column and a coarse device category in agent. These are pseudonymous, not anonymous. Historical imports may contain raw addresses. Review or remove them before importing. Request logs contain method, route group, latency, request identifier and status only. Review proxy and host logs separately. Limit access to PostgreSQL backups and the host.
+
+Account and comment data persist until removed by the operator. There is no automatic deletion deadline. Before accepting real data define a retention period and deletion process including backups and any search index. Reset only disposable demo volumes. Redis request counters expire in 60 seconds, challenge records in three minutes and refresh sessions in seven days. Rate limits are per source address, route group and method. Default budgets per minute are 20 submissions, 30 challenge requests, 40 authentication requests and 300 other API requests. Health and static files are exempt. A single reverse proxy is trusted only with the supplied Caddy configuration. Load tests must respect these limits or use a dedicated isolated test environment.

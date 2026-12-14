@@ -24,7 +24,7 @@ async function upstream(path,req){
   const post=req?.method==='POST'
   const response=await fetch('http://app:8000'+path,{
     redirect:'error',signal:AbortSignal.timeout(12000),
-    headers:{'content-type':'application/json','user-agent':req?.get('user-agent')||'margin','x-client-ip':req?.ip||'127.0.0.1'},
+    headers:{'content-type':'application/json','user-agent':/mobile|android|iphone/i.test(req?.get('user-agent')||'')?'mobile':'other','x-client-ip':req?.fingerprint||'internal'},
     method:post?'POST':'GET',body:post?JSON.stringify(req.body):undefined
   })
   return response
