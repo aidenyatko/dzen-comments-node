@@ -65,3 +65,7 @@ article[id]{scroll-margin-top:24px}
 .session small{color:#687089;font-weight:400}
 input:read-only{background:#f7f8fc}
 @media(max-width:550px){header{gap:5px}header>small{display:none}.account strong{max-width:80px;overflow:hidden;text-overflow:ellipsis}}
+.search{display:flex;align-items:center;gap:6px;padding:5px;width:100%;border-radius:12px}
+.search input{border:none;margin:0}
+.search button{padding:9px 11px}
+.search button[type=reset]{border:0}

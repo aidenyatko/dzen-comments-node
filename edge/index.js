@@ -48,6 +48,8 @@ async function listing({sort='created',direction='desc',page='1'},res){
 }
 
 app.all('/auth/:action',(req,res)=>sessions.handle(req,res))
+const search=new (require('./search'))()
+app.get('/search',(req,res)=>search.query(req,res))
 app.post('/graphql',require('./graph')())
 app.get('/health',async(req,res)=>{
   const ready=await redis.get('worker') && (await upstream('/')).ok

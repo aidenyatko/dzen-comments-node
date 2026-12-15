@@ -70,7 +70,9 @@ services:
       timeout: 3s
       retries: 20
   edge:
-    environment: *db
+    environment:
+      <<: *db
+      SEARCH_PASSWORD: ${SEARCH_PASSWORD:-local-search-password}
     build: ./edge
     restart: unless-stopped
     ports: ["127.0.0.1:3101:8000"]
@@ -82,7 +84,37 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+  elastic:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.19.26
+    restart: unless-stopped
+    environment:
+      discovery.type: single-node
+      node.store.allow_mmap: "false"
+      xpack.security.enabled: "true"
+      xpack.security.http.ssl.enabled: "false"
+      xpack.ml.enabled: "false"
+      ES_JAVA_OPTS: "-Xms512m -Xmx512m"
+      ELASTIC_PASSWORD: ${SEARCH_PASSWORD:-local-search-password}
+    volumes: ["indexdata:/usr/share/elasticsearch/data"]
+    healthcheck:
+      test: ["CMD-SHELL","curl -fsS -u elastic:$$ELASTIC_PASSWORD http://localhost:9200/_cluster/health || exit 1"]
+      interval: 8s
+      timeout: 6s
+      retries: 40
+  indexer:
+    build: ./edge
+    command: node search.js
+    restart: unless-stopped
+    environment:
+      <<: *db
+      SEARCH_PASSWORD: ${SEARCH_PASSWORD:-local-search-password}
+    depends_on:
+      db:
+        condition: service_healthy
+      elastic:
+        condition: service_healthy
 volumes:
+  indexdata:
   postgres:
   state:
   broker:
