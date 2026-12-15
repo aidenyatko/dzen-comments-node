@@ -29,3 +29,7 @@ CREATE TABLE comment_events (
   id INTEGER PRIMARY KEY,
   FOREIGN KEY (id) REFERENCES comments(id) ON DELETE CASCADE
 );
+CREATE TABLE search_queue (
+  id INTEGER PRIMARY KEY,
+  version BIGINT NOT NULL DEFAULT 1
+);
