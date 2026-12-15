@@ -32,3 +32,14 @@ require('node:test')('comment lifecycle',async t=>{
   assert.equal(rows[1].file,true)
   assert.equal(rows[0].ip,undefined)
 })
+
+require('node:test')('resize supported images proportionally',async()=>{
+  const {AttachmentService}=require('./validation')
+  const sharp=require('sharp')
+  for(const type of ['jpeg','gif','png']){
+    const data=await sharp({create:{width:1000,height:500,channels:3,background:'white'}}).toFormat(type).toBuffer()
+    const output=await new AttachmentService().decode('data:image/'+type+';base64,'+data.toString('base64'))
+    const {width,height}=await sharp(Buffer.from(output.split(',')[1],'base64')).metadata()
+    assert.deepEqual([width,height],[320,160])
+  }
+})
