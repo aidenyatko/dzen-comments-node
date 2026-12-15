@@ -150,6 +150,7 @@ function Composer({target,cancel,done,user}){
 function App(){
   const [user,setUser]=useState(null)
   useEffect(()=>{api('/auth/me').then(setUser).catch(()=>setUser(null))},[])
+  const [search,find]=useState('')
   const [sort,order]=useState('created')
   const [direction,flip]=useState('desc')
   const [page,go]=useState(1)
@@ -163,9 +164,10 @@ function App(){
   const update=()=>reload(n=>n+1)
   useEffect(()=>{
     const controller=new AbortController()
-    api('/comments?'+new URLSearchParams({page,sort,direction}),null,controller.signal).then(data=>{set(data);fail('')}).catch(e=>{if(e.name!=='AbortError') fail('Unable to load comments')})
+    const url=search?'/search?'+new URLSearchParams({q:search,page}):'/comments?'+new URLSearchParams({page,sort,direction})
+    api(url,null,controller.signal).then(data=>{set(data);fail('')}).catch(e=>{if(e.name!=='AbortError') fail('Unable to load comments')})
     return ()=>controller.abort()
-  },[page,sort,direction,version])
+  },[page,sort,direction,version,search])
   useEffect(()=>{
     let socket,timer
     function connect(){
@@ -192,14 +194,15 @@ function App(){
   const lookup=new Map(result.rows.map(row=>[row.id,row]))
   const children=new Map()
   for(const row of result.rows){
-    if(!children.has(row.parent)) children.set(row.parent,[])
-    children.get(row.parent).push(row)
+    const parentId=search?null:row.parent
+    if(!children.has(parentId)) children.set(parentId,[])
+    children.get(parentId).push(row)
   }
   const stack=(children.get(null)||[]).map(row=>[row,0]).reverse()
   const rows=[]
   while(stack.length){
     const [row,depth]=stack.pop()
-    const parent=lookup.get(row.parent)
+    const parent=!search && lookup.get(row.parent)
     const hidden=collapsed.has(row.id)
     rows.push(<tr key={row.id}><td colSpan="3"><article id={'post-'+row.id} tabIndex={-1} style={{marginLeft:Math.min(depth,5)*16}} className={depth?'reply':''}>
       <div className="by"><b>{row.name[0].toUpperCase()}</b>
@@ -208,18 +211,28 @@ function App(){
       {parent && <a className="parent" href={'#post-'+parent.id}>↑ In reply to {parent.name} · #{parent.id}</a>}
       <p>{message(row.body)}</p>
       {children.has(row.id) && <button aria-expanded={!hidden} onClick={()=>toggle(row.id)}>{hidden?'Show replies':'Hide replies'}</button>}
-      <button onClick={()=>{if(hidden) toggle(row.id);reply(row);document.querySelector('main form').scrollIntoView({block:'nearest'})}}>↩ Reply</button>
+      <button onClick={()=>{if(hidden) toggle(row.id);reply(row);document.querySelector('main>form').scrollIntoView({block:'nearest'})}}>↩ Reply</button>
       {row.file && <button onClick={()=>open(row.id)}>View attachment</button>}
     </article></td></tr>)
     if(hidden) continue
     for(const child of (children.get(row.id)||[]).reverse()) stack.push([child,depth+1])
   }
   return <><header><div><em>“</em> Margin</div><small>{live?'● Live updates':'Connecting…'}</small><Account user={user} setUser={setUser}/></header>
-    <main><section><h1>Discussion <sup>{result.count}</sup></h1>
+    <main><section><h1>{search?'Search results':'Discussion'} <sup>{result.count}</sup></h1>
+    <form className="search" role="search" onSubmit={event=>{
+      event.preventDefault()
+      go(1)
+      find(event.currentTarget.elements.q.value.trim())
+    }}>
+      <input type="search" name="q" placeholder="Search comments and authors" aria-label="Search comments" maxLength="150"/>
+      <button>Search</button>
+      {search && <button type="reset" onClick={()=>{find('');go(1)}}>Clear</button>}
+    </form>
     {error && <p role="alert">{error}</p>}
-    <table><thead><tr>{['name','email','created'].map((field,i)=><th key={field}><button onClick={()=>{go(1);order(field);flip(sort===field && direction==='asc'?'desc':'asc')}}>{['User name','Email','Date added'][i]} {sort===field?(direction==='asc'?'↑':'↓'):'↕'}</button></th>)}</tr></thead>
+    <table>{!search && <thead><tr>{['name','email','created'].map((field,i)=><th key={field}><button onClick={()=>{go(1);order(field);flip(sort===field && direction==='asc'?'desc':'asc')}}>{['User name','Email','Date added'][i]} {sort===field?(direction==='asc'?'↑':'↓'):'↕'}</button></th>)}</tr></thead>}
     <tbody>{rows}</tbody></table>
-    {!rows.length && <aside><span>“</span><h2>Start the conversation</h2><p>Be the first to share a thought or ask a question.</p></aside>}
+    {!rows.length && search && <aside><h2>No matching comments</h2><p>Try another word or author.</p></aside>}
+    {!rows.length && !search && <aside><span>“</span><h2>Start the conversation</h2><p>Be the first to share a thought or ask a question.</p></aside>}
     {result.count>25 && <div className="row"><button disabled={page===1} onClick={()=>go(page-1)}>Previous</button>{page} / {Math.ceil(result.count/25)}<button disabled={page*25>=result.count} onClick={()=>go(page+1)}>Next</button></div>}
     </section><Composer key={user?.id||0} user={user} target={target} cancel={()=>reply(null)} done={()=>{reply(null);update()}}/></main>
     <dialog ref={modal} onClick={()=>modal.current.close()}><button>Close ×</button>{file.startsWith('data:image/')?<img src={file} alt="Attachment"/>:<pre>{new TextDecoder().decode(Uint8Array.from(atob(file.split(',')[1]||''),c=>c.charCodeAt(0)))}</pre>}</dialog></>
