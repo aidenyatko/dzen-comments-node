@@ -9,7 +9,7 @@
     ✓ 'count==0' count=0
 
     http_req_duration
-    ✓ 'p(95)<500' p(95)=66.9ms
+    ✓ 'p(95)<500' p(95)=32.08ms
 
     http_req_failed
     ✓ 'rate<0.01' rate=0.00%
@@ -17,7 +17,7 @@
 
   █ TOTAL RESULTS 
 
-    checks_total.......: 100000  509.717843/s
+    checks_total.......: 100000  951.204933/s
     checks_succeeded...: 100.00% 100000 out of 100000
     checks_failed......: 0.00%   0 out of 100000
 
@@ -25,21 +25,21 @@
     ✓ complete page
 
     HTTP
-    http_req_duration..............: avg=37.54ms min=1.68ms med=34.41ms max=1.47s p(90)=58.57ms p(95)=66.9ms 
-      { expected_response:true }...: avg=37.54ms min=1.68ms med=34.41ms max=1.47s p(90)=58.57ms p(95)=66.9ms 
+    http_req_duration..............: avg=20.29ms min=3.72ms med=17.45ms max=1.95s p(90)=28.05ms p(95)=32.08ms
+      { expected_response:true }...: avg=20.29ms min=3.72ms med=17.45ms max=1.95s p(90)=28.05ms p(95)=32.08ms
     http_req_failed................: 0.00%  0 out of 100000
-    http_reqs......................: 100000 509.717843/s
+    http_reqs......................: 100000 951.204933/s
 
     EXECUTION
     dropped_iterations.............: 0      0/s
-    iteration_duration.............: avg=39.18ms min=2.14ms med=36ms    max=1.47s p(90)=61.05ms p(95)=69.95ms
-    iterations.....................: 100000 509.717843/s
+    iteration_duration.............: avg=21ms    min=4.38ms med=18.14ms max=1.95s p(90)=29.12ms p(95)=33.21ms
+    iterations.....................: 100000 951.204933/s
     vus............................: 20     min=20          max=20
     vus_max........................: 20     min=20          max=20
 
     NETWORK
-    data_received..................: 1.9 GB 9.8 MB/s
-    data_sent......................: 15 MB  75 kB/s
+    data_received..................: 1.9 GB 18 MB/s
+    data_sent......................: 14 MB  135 kB/s
 
 
 

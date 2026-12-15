@@ -1,25 +1,21 @@
 # Design decisions
 
-React constructs elements from an XML allowlist. No raw HTML is injected. Server validation runs independently. ORM queries use an allowlist for ordering. Binary uploads are decoded and images re-encoded before storage.
+## Comment model and validation
 
-SQLite and one application process keep local startup simple. Parent stores the direct relation. Root groups descendants for a single batched lookup. Compound indexes support root ordering. Attachments are fetched on demand. CAPTCHA state and live notifications are process-local.
+The original board used SQLite. PostgreSQL now enforces required fields and parent, root and optional account relationships. The repository owns ORM queries. The comment service combines a markup policy and attachment processor. Express or Django handles HTTP. The React client constructs explicit elements from a restricted XML fragment. The server validates it independently. This validates user fragments, not a complete XHTML document. Image decoding and conversion happen before persistence.
 
-## Capacity planning
+## Delivery and recovery
 
-This version targets a single host. At one million posts and 100,000 daily visitors, measure peak reads, writes and socket concurrency separately. Move to PostgreSQL with cursor pagination, paginate replies in large threads, store files in object storage and use shared TTL storage for CAPTCHA with atomic consumption. Publish committed changes through an outbox and a broker to WebSocket workers. Cache first-page results with invalidation. Rate-limit submissions and CAPTCHA issuance before public exposure. Terminate TLS at a reverse proxy, forward WebSocket upgrades and restrict allowed hosts. Configure trusted proxy addresses before relying on recorded IPs.
+A transaction trigger records pending IDs in comment_events. A worker publishes them to RabbitMQ and deletes the pending rows after confirmation. Delivery can repeat. A Redis key deduplicates a comment for one day, rotates the page cache generation and publishes an update before consumer acknowledgement. Page entries expire after 30 seconds. Redis also holds revocable account sessions. Challenge checks are distinct from user identity.
 
-Run k6 run -e BASE=http://localhost:3101 load.js against disposable test data. The test measures read traffic only. It does not establish production capacity.
+Express handles the board and Sequelize models. The Node gateway enforces public API policy, manages session cookies, serves GraphQL and forwards WebSocket notifications.
 
-## Event delivery and authorization
+## Search and scale
 
-The gateway issues a three-minute HS256 guest capability bound to one challenge. Redis SET NX reserves each attempt. Restarting the gateway or app expires outstanding challenges. This is not proof of email ownership. The app is internal and trusts only the gateway to supply client addresses.
+The separate PostgreSQL search queue lets writes continue during search outages. A version check protects updates made while a bulk request is in flight. Search results resolve to PostgreSQL records before display. GraphQL reads at most 50 threads or children per connection using an indexed ID cursor.
 
-Comments are append-only. The worker reads increasing committed IDs and saves its Redis offset after RabbitMQ confirms durable messages. The consumer advances a high-water mark and publishes Redis notifications atomically before acknowledging delivery. Use one worker per database to preserve ordering. A replay after a crash is harmless. Redis stores state in AOF, including replay keys, offsets and a cache generation. A successful write immediately rotates the cache generation. Consumer notifications also invalidate cached pages and trigger WebSocket refreshes. Page entries expire in 30 seconds. Restore all volumes together.
+The REST table still loads descendants of each visible root. Busy threads can produce large responses. Each live update prompts connected clients to refresh. Before a larger rollout, page child rows in the UI, scope notifications by subscription, move binary data into object storage and measure sustained concurrent writes and socket fan-out. The demo uses one host with local volumes. It does not provide multi-zone failover or automatic backup recovery.
 
-## Large discussions
+## Release
 
-SQLite WAL allows readers to work while the application commits. The worker installs the (parent,id) index at startup. The gateway uses parameterized keyset queries for recent threads and immediate children. Unlike the compatibility REST table, these reads never fetch an entire subtree. Only one process writes user posts. Benchmark results concern reads on one machine. A popular thread with many replies still makes the legacy table expensive. Use cursor queries for large consumers. Move writes to a replicated relational store before scaling across hosts.
-
-## AWS
-
-One EC2 instance per board keeps SQLite local. Caddy is the only public HTTP listener. Releases transfer the committed source via SSH and keep the broker credential outside the checkout. The design favors a reproducible demonstration over multi-zone failover.
+Caddy provides local HTTPS and an optional public TLS configuration. CloudFormation describes an EC2 deployment. Creating infrastructure and uploading releases are explicit operator actions. CI runs tests and validates configuration without creating infrastructure.

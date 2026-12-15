@@ -1,5 +1,6 @@
 const {buildSchema,parse,validate,execute,visit}=require('graphql')
-const {DatabaseSync}=require('node:sqlite')
+const {Pool}=require('pg')
+const db=new Pool({max:8})
 
 const schema=buildSchema(`
   type Comment {
@@ -28,23 +29,21 @@ function key(id){
   if(!/^[1-9][0-9]*$/.test(id)||!Number.isSafeInteger(Number(id))) throw Error('Invalid ID')
   return Number(id)
 }
-function page(statement,{first,before},...args){
+async function page(statement,{first,before},...args){
   if(!Number.isInteger(first)||first<1||first>50) throw Error('Request between 1 and 50 items')
-  const items=statement.all(...args,before==null?Number.MAX_SAFE_INTEGER:key(before),first+1)
+  const {rows:items}=await db.query(statement,[...args,before==null?2147483648:key(before),first+1])
   const more=items.length>first
   if(more) items.pop()
   return {items,next:more?items.at(-1).id:null}
 }
 module.exports=function(){
-  const db=new DatabaseSync('/data/comments.sqlite',{readOnly:true})
-  db.exec('PRAGMA busy_timeout=2000')
-  const latest=db.prepare('SELECT '+columns+' FROM comments WHERE parent IS NULL AND id<? ORDER BY id DESC LIMIT ?')
-  const children=db.prepare('SELECT '+columns+' FROM comments WHERE parent=? AND id<? ORDER BY id DESC LIMIT ?')
-  const one=db.prepare('SELECT '+columns+' FROM comments WHERE id=?')
+  const latest='SELECT '+columns+' FROM comments WHERE parent IS NULL AND id<$1::bigint ORDER BY id DESC LIMIT $2'
+  const children='SELECT '+columns+' FROM comments WHERE parent=$1 AND id<$2::bigint ORDER BY id DESC LIMIT $3'
+  const one='SELECT '+columns+' FROM comments WHERE id=$1'
   const rootValue={
     threads:args=>page(latest,args),
     replies:args=>page(children,args,key(args.parent)),
-    comment:({id})=>one.get(key(id))
+    comment:async({id})=>(await db.query(one,[key(id)])).rows[0]
   }
   return async(req,res)=>{
     const {query,variables,operationName}=req.body||{}

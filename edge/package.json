@@ -4,9 +4,10 @@
   "dependencies": {
     "amqplib": "0.10.9",
     "express": "5",
+    "graphql": "16",
     "jsonwebtoken": "9",
+    "pg": "8",
     "redis": "5",
-    "ws": "8",
-    "graphql": "16"
+    "ws": "8"
   }
 }

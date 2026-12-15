@@ -1,0 +1,9 @@
+{
+  "name": "margin-ui",
+  "private": true,
+  "dependencies": {
+    "react": "^19.2.3",
+    "react-dom": "^19.2.3",
+    "esbuild": "0.28.2"
+  }
+}

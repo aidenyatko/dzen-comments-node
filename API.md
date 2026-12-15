@@ -22,4 +22,10 @@ POST /graphql accepts JSON containing query, optional variables and operationNam
     {"query":"{ threads(first:2) { items { id name body } next } }"}
     {"query":"query Replies($id:ID!){ comment(id:$id){ name } replies(parent:$id,first:10){ items { id body } next } }","variables":{"id":"1"}}
 
-Use REST for writes and the existing sortable React table. GraphQL reads directly from a read-only database mount.
+Use REST for writes and the existing sortable React table. GraphQL offers a read-only query schema backed by PostgreSQL.
+
+## Accounts, search and errors
+
+- [Account API](ACCOUNTS.md) describes registration, login, GET /auth/me, refresh and logout. Set member to true on an authenticated comment to require a valid session. The server uses account identity for signed-in users.
+- GET /search?q=hello&page=1 returns count and rows for matches, including replies, in relevance order. See [Search](SEARCH.md).
+- Errors contain error, code and requestId. Match requestId to the X-Request-ID header and server logs. HTTP 429 includes Retry-After. See [Privacy and quotas](PRIVACY.md).

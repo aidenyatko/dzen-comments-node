@@ -1,4 +1,5 @@
-const {DatabaseSync}=require('node:sqlite')
+const {Pool}=require('pg')
+const db=new Pool()
 const amqp=require('amqplib')
 const {createClient}=require('redis')
 const {writeFileSync}=require('node:fs')
@@ -22,9 +23,7 @@ async function run(){
     try{
       const id=message.content.toString()
       await redis.eval(`
-        local current = tonumber(redis.call('GET','processed') or '0')
-        if tonumber(ARGV[1]) > current then
-          redis.call('SET','processed',ARGV[1])
+        if redis.call('SET','event:'..ARGV[1],'1','NX','EX',86400) then
           redis.call('INCR','generation')
           redis.call('PUBLISH','updates',ARGV[1])
         end
@@ -32,27 +31,22 @@ async function run(){
       channel.ack(message)
     }catch(error){fatal(error)}
   })
-  const db=new DatabaseSync('/data/comments.sqlite')
-  db.exec('PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; CREATE INDEX IF NOT EXISTS comment_parent_cursor ON comments(parent,id)')
-  const next=db.prepare('SELECT id FROM comments WHERE id > ? ORDER BY id LIMIT 256')
-  let cursor=Number(await redis.get('published'))
   let heartbeat=0
   while(true){
-    const rows=next.all(cursor)
+    const {rows}=await db.query('SELECT id FROM comment_events ORDER BY id LIMIT 128')
     for(const {id} of rows){
       channel.sendToQueue(queue,Buffer.from(String(id)),{persistent:true,messageId:String(id),type:'comment.created'})
     }
     if(rows.length){
       await channel.waitForConfirms()
-      cursor=rows.at(-1).id
-      await redis.set('published',String(cursor))
+      await db.query('DELETE FROM comment_events WHERE id=ANY($1::int[])',[rows.map(row=>row.id)])
     }
     if(Date.now()-heartbeat>3000){
       heartbeat=Date.now()
       writeFileSync('/tmp/ready',String(heartbeat))
       await redis.set('worker','ready',{EX:15})
     }
-    if(rows.length<256) await sleep(250)
+    if(rows.length<128) await sleep(250)
   }
 }
 run().catch(fatal)

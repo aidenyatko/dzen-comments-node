@@ -1,9 +1,15 @@
 import React,{useState,useEffect,useRef} from 'react'
 import {createRoot} from 'react-dom/client'
 
-async function api(path,data,signal){
+let renewing
+async function api(path,data,signal,retry=true){
   const result=await fetch(path,{signal,...(data && {method:'POST',headers:{'Content-Type':'application/json',...(data.token?{Authorization:'Bearer '+data.token}:{})},body:JSON.stringify({...data,token:undefined})})})
   const json=await result.json()
+  if(result.status===401 && retry && (path==='/auth/me'||json.code==='session_expired')){
+    renewing??=api('/auth/refresh',{},null,false).finally(()=>{renewing=null})
+    await renewing
+    return api(path,data,signal,false)
+  }
   if(!result.ok) throw Error(json.error || 'Request failed')
   return json
 }
@@ -15,6 +21,8 @@ function message(body){
     if(node.nodeType===3) return node.textContent
     const tag=node.nodeName
     const props={key}
+    const attributes=Array.from(node.attributes||[],a=>a.name)
+    if(tag==='a' ? node.parentElement?.closest('a') || attributes.some(name=>!['href','title'].includes(name)) : attributes.length) throw Error('Unsupported markup')
     if(tag==='a' && /^https?:\/\//i.test(node.getAttribute('href'))){
       Object.assign(props,{href:node.getAttribute('href'),title:node.getAttribute('title'),target:'_blank',rel:'noreferrer nofollow'})
     }else if(!['strong','i','code'].includes(tag)) throw Error('Unsupported markup')
@@ -32,7 +40,43 @@ function read(file){
   })
 }
 
-function Composer({target,cancel,done}){
+function Account({user,setUser}){
+  const [view,open]=useState('')
+  const [error,fail]=useState('')
+  const [busy,wait]=useState(false)
+  async function action(mode,body){
+    fail('')
+    wait(true)
+    try{
+      const result=await api('/auth/'+mode,body)
+      setUser(mode==='logout'?null:result)
+      open('')
+    }catch(e){fail(e.message)}
+    finally{wait(false)}
+  }
+  return <div className="account">
+    {user?<><strong>{user.name}</strong><button onClick={()=>action('logout',{})}>Sign out</button></>:
+      <button onClick={()=>{fail('');open(view?'':'login')}}>{view?'Close':'Sign in'}</button>}
+    {view && <form className="session" onSubmit={e=>{
+      e.preventDefault()
+      action(view,Object.fromEntries(new FormData(e.currentTarget)))
+    }}>
+      <h2>{view==='login'?'Sign in':'Create account'}</h2>
+      {view==='register'&&<label>User name<input name="name" required pattern="[A-Za-z0-9]+" maxLength="64"/></label>}
+      <label>Email<input type="email" name="email" autoComplete="username" required maxLength="254"/></label>
+      <label>Password<input name="password" type="password" required minLength="12" maxLength="128" autoComplete={view==='login'?'current-password':'new-password'}/></label>
+      <small>12–128 characters. Comment emails are public.</small>
+      {error&&<p role="alert">{error}</p>}
+      <div className="row">
+        <button type="button" onClick={()=>{fail('');open(view==='login'?'register':'login')}}>{view==='login'?'Create account':'Sign in'}</button>
+        <button className="primary" disabled={busy}>Continue</button>
+      </div>
+    </form>}
+    {user && error && <p role="alert">{error}</p>}
+  </div>
+}
+
+function Composer({target,cancel,done,user}){
   const [captcha,setCaptcha]=useState({})
   const [error,fail]=useState('')
   const [preview,show]=useState(null)
@@ -40,6 +84,7 @@ function Composer({target,cancel,done}){
   const editor=useRef()
   const form=useRef()
   async function refresh(){
+    if(!form.current) return
     form.current.elements.code.value=''
     try{setCaptcha(await api('/captcha'))}catch{fail('Could not load CAPTCHA')}
   }
@@ -71,10 +116,10 @@ function Composer({target,cancel,done}){
       }
       if(draft){
         await api('/preview',data)
-        show(data)
+        if(el.elements.body.value===data.body && el.elements.name.value===data.name) show(data)
       }else{
         if(!/^[a-z0-9]{5}$/i.test(data.code)) throw Error('Enter the five CAPTCHA characters')
-        await api('/comments',{...data,id:captcha.id,token:captcha.token,parent:target?.id??null})
+        await api('/comments',{...data,id:captcha.id,token:captcha.token,member:Boolean(user),parent:target?.id??null})
         el.elements.body.value=''
         el.elements.file.value=''
         show(null)
@@ -83,11 +128,11 @@ function Composer({target,cancel,done}){
     }catch(err){fail(err.message)}
     finally{setBusy(false);if(!draft) refresh()}
   }
-  return <form ref={form} onSubmit={submit} onChange={()=>show(null)}>
+  return <form ref={form} onSubmit={submit} onChange={event=>{if(['name','body'].includes(event.target.name)) show(null)}}>
     <h2>{target?'Reply to '+target.name:'Join the discussion'}</h2>
     {target && <button type="button" onClick={cancel}>Cancel reply ×</button>}
-    <label>User name<input required pattern="[A-Za-z0-9]+" maxLength="64" placeholder="Your name" name="name"/></label>
-    <label>Email<input required type="email" name="email" maxLength="254" placeholder="you@example.com"/></label>
+    <label>User name<input required pattern="[A-Za-z0-9]+" maxLength="64" placeholder="Your name" name="name" defaultValue={user?.name} readOnly={!!user}/></label>
+    <label>Email <small>Public on comments</small><input required type="email" name="email" defaultValue={user?.email} readOnly={!!user} maxLength="254" placeholder="you@example.com"/></label>
     <label>Home page <small>Optional</small><input type="url" pattern="https?://.+" name="home" maxLength="500" placeholder="https://"/></label>
     <label htmlFor="body">Comment</label>
     <div className="tools">{['strong','i','code','a'].map((tag,i)=><button type="button" key={tag} onClick={()=>wrap(tag)}>{['Bold','Italic','Code','Link'][i]}</button>)}</div>
@@ -103,6 +148,9 @@ function Composer({target,cancel,done}){
 }
 
 function App(){
+  const [user,setUser]=useState(null)
+  useEffect(()=>{api('/auth/me').then(setUser).catch(()=>setUser(null))},[])
+  const [search,find]=useState('')
   const [sort,order]=useState('created')
   const [direction,flip]=useState('desc')
   const [page,go]=useState(1)
@@ -116,9 +164,10 @@ function App(){
   const update=()=>reload(n=>n+1)
   useEffect(()=>{
     const controller=new AbortController()
-    api('/comments?'+new URLSearchParams({page,sort,direction}),null,controller.signal).then(data=>{set(data);fail('')}).catch(e=>{if(e.name!=='AbortError') fail('Unable to load comments')})
+    const url=search?'/search?'+new URLSearchParams({q:search,page}):'/comments?'+new URLSearchParams({page,sort,direction})
+    api(url,null,controller.signal).then(data=>{set(data);fail('')}).catch(e=>{if(e.name!=='AbortError') fail('Unable to load comments')})
     return ()=>controller.abort()
-  },[page,sort,direction,version])
+  },[page,sort,direction,version,search])
   useEffect(()=>{
     let socket,timer
     function connect(){
@@ -133,33 +182,59 @@ function App(){
   async function open(id){
     try{const {data}=await api('/files/'+id);view(data);modal.current.showModal()}catch{fail('Could not open attachment')}
   }
+  const [collapsed,collapse]=useState(new Set())
+  function toggle(id){
+    collapse(previous=>{
+      const next=new Set(previous)
+      if(next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+  const lookup=new Map(result.rows.map(row=>[row.id,row]))
   const children=new Map()
   for(const row of result.rows){
-    if(!children.has(row.parent)) children.set(row.parent,[])
-    children.get(row.parent).push(row)
+    const parentId=search?null:row.parent
+    if(!children.has(parentId)) children.set(parentId,[])
+    children.get(parentId).push(row)
   }
   const stack=(children.get(null)||[]).map(row=>[row,0]).reverse()
   const rows=[]
   while(stack.length){
     const [row,depth]=stack.pop()
-    rows.push(<tr key={row.id}><td colSpan="3"><article style={{marginLeft:Math.min(depth,5)*16}} className={depth?'reply':''}>
+    const parent=!search && lookup.get(row.parent)
+    const hidden=collapsed.has(row.id)
+    rows.push(<tr key={row.id}><td colSpan="3"><article id={'post-'+row.id} tabIndex={-1} style={{marginLeft:Math.min(depth,5)*16}} className={depth?'reply':''}>
       <div className="by"><b>{row.name[0].toUpperCase()}</b>
       {row.home?<a href={row.home} rel="noreferrer" target="_blank">{row.name}</a>:<strong>{row.name}</strong>}
       <small>{row.email}</small><time>{new Date(row.created).toLocaleString()}</time></div>
+      {parent && <a className="parent" href={'#post-'+parent.id}>↑ In reply to {parent.name} · #{parent.id}</a>}
       <p>{message(row.body)}</p>
-      <button onClick={()=>{reply(row);document.querySelector('form').scrollIntoView({block:'nearest'})}}>↩ Reply</button>
+      {children.has(row.id) && <button aria-expanded={!hidden} onClick={()=>toggle(row.id)}>{hidden?'Show replies':'Hide replies'}</button>}
+      <button onClick={()=>{if(hidden) toggle(row.id);reply(row);document.querySelector('main>form').scrollIntoView({block:'nearest'})}}>↩ Reply</button>
       {row.file && <button onClick={()=>open(row.id)}>View attachment</button>}
     </article></td></tr>)
+    if(hidden) continue
     for(const child of (children.get(row.id)||[]).reverse()) stack.push([child,depth+1])
   }
-  return <><header><div><em>“</em> Margin</div><small>{live?'● Live updates':'Connecting…'}</small></header>
-    <main><section><h1>Discussion <sup>{result.count}</sup></h1>
+  return <><header><div><em>“</em> Margin</div><small>{live?'● Live updates':'Connecting…'}</small><Account user={user} setUser={setUser}/></header>
+    <main><section><h1>{search?'Search results':'Discussion'} <sup>{result.count}</sup></h1>
+    <form className="search" role="search" onSubmit={event=>{
+      event.preventDefault()
+      go(1)
+      find(event.currentTarget.elements.q.value.trim())
+    }}>
+      <input type="search" name="q" placeholder="Search comments and authors" aria-label="Search comments" maxLength="150"/>
+      <button>Search</button>
+      {search && <button type="reset" onClick={()=>{find('');go(1)}}>Clear</button>}
+    </form>
     {error && <p role="alert">{error}</p>}
-    <table><thead><tr>{['name','email','created'].map((field,i)=><th key={field}><button onClick={()=>{go(1);order(field);flip(sort===field && direction==='asc'?'desc':'asc')}}>{['User name','Email','Date added'][i]} {sort===field?(direction==='asc'?'↑':'↓'):'↕'}</button></th>)}</tr></thead>
+    <table>{!search && <thead><tr>{['name','email','created'].map((field,i)=><th key={field}><button onClick={()=>{go(1);order(field);flip(sort===field && direction==='asc'?'desc':'asc')}}>{['User name','Email','Date added'][i]} {sort===field?(direction==='asc'?'↑':'↓'):'↕'}</button></th>)}</tr></thead>}
     <tbody>{rows}</tbody></table>
-    {!rows.length && <aside><span>“</span><h2>Start the conversation</h2><p>Be the first to share a thought or ask a question.</p></aside>}
+    {!rows.length && search && <aside><h2>No matching comments</h2><p>Try another word or author.</p></aside>}
+    {!rows.length && !search && <aside><span>“</span><h2>Start the conversation</h2><p>Be the first to share a thought or ask a question.</p></aside>}
     {result.count>25 && <div className="row"><button disabled={page===1} onClick={()=>go(page-1)}>Previous</button>{page} / {Math.ceil(result.count/25)}<button disabled={page*25>=result.count} onClick={()=>go(page+1)}>Next</button></div>}
-    </section><Composer target={target} cancel={()=>reply(null)} done={()=>{reply(null);update()}}/></main>
+    </section><Composer key={user?.id||0} user={user} target={target} cancel={()=>reply(null)} done={()=>{reply(null);update()}}/></main>
     <dialog ref={modal} onClick={()=>modal.current.close()}><button>Close ×</button>{file.startsWith('data:image/')?<img src={file} alt="Attachment"/>:<pre>{new TextDecoder().decode(Uint8Array.from(atob(file.split(',')[1]||''),c=>c.charCodeAt(0)))}</pre>}</dialog></>
 }
 createRoot(document.getElementById('root')).render(<App/>)
