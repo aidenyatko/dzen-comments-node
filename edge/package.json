@@ -2,7 +2,7 @@
   "name": "margin-edge",
   "private": true,
   "dependencies": {
-    "amqplib": "0.10.9",
+    "amqplib": "2.4.4",
     "express": "5",
     "graphql": "16",
     "jsonwebtoken": "9",
