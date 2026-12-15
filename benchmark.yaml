@@ -1,0 +1,22 @@
+services:
+  edge:
+    ports: !reset []
+    environment:
+      READS_PER_MINUTE: 120000
+  elastic:
+    profiles: [search]
+  indexer:
+    profiles: [search]
+  k6:
+    image: grafana/k6
+    profiles: [load]
+    environment:
+      BASE: http://edge:8000
+      VISITS: ${VISITS:-100000}
+      VUS: ${VUS:-20}
+    volumes:
+      - ./load-million.js:/test.js:ro
+    command: run --quiet /test.js
+networks:
+  default:
+    internal: true

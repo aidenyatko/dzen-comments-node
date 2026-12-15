@@ -22,11 +22,10 @@ This local preview does not query AWS or estimate costs. For static checks use c
 
     python aws/deploy.py release --stack margin-node --region eu-central-1 --domain comments.example.org --identity ~/.ssh/operator.pem
 
-The release streams git archive HEAD over SSH. Compose builds on the host. Caddy terminates TLS, forwards WebSocket upgrades and stores certificates in a Docker volume. A random broker password persists in /opt/margin/broker.env. Do not rotate it without updating the broker. The gateway trusts one proxy hop only in this configuration. Wait for certificate issuance, then check https://comments.example.org/health and post a test reply in a second tab.
+The release streams git archive HEAD over SSH. Compose builds on the host. Caddy terminates TLS, forwards WebSocket upgrades and stores certificates in a Docker volume. Random database, search and broker passwords persist in /opt/margin/broker.env. Coordinate rotation with the matching service. The gateway trusts one proxy hop only in this configuration. Wait for certificate issuance, then check https://comments.example.org/health and post a test reply in a second tab.
 
 ## Maintenance
 
 Use a clean checkout of the previous compatible revision and repeat release to roll back application code. Verify schema compatibility before downgrading. Back up the broker environment file and all volumes together during a maintenance window with the stack stopped, and restore-test snapshots. This configuration has one failure domain. Configure backups, alerting, access logs, patching and traffic limits before exposing it to untrusted traffic.
 
 The instance root disk and local data are deleted on termination. After backups and explicit approval, delete the stack in CloudFormation and remove the DNS record. Verify that all chargeable resources have been released.
-
