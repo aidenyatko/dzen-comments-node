@@ -33,7 +33,7 @@ class RequestPolicy {
     }
     req.fingerprint=createHmac('sha256',this.pepper).update(req.ip||'unknown').digest('hex')
     if(route==='/health'||route==='/other') return next()
-    const limit=route==='/auth'?40:route==='/captcha'?30:route==='/comments'&&req.method==='POST'?20:300
+    const limit=route==='/auth'?40:route==='/captcha'?30:route==='/comments'&&req.method==='POST'?20:Number(process.env.READS_PER_MINUTE||300)
     const key='limit:'+req.fingerprint+':'+route+':'+req.method
     const count=await this.redis.eval("local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('EXPIRE',KEYS[1],60) end; return n",{keys:[key]})
     if(count>limit){
