@@ -7,7 +7,7 @@
     "graphql": "16",
     "jsonwebtoken": "9",
     "pg": "8",
-    "redis": "5",
+    "redis": "6",
     "ws": "8"
   },
   "scripts": {
