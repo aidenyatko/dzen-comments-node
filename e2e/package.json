@@ -5,6 +5,7 @@
     "test": "playwright test --config=playwright.config.cjs"
   },
   "devDependencies": {
-    "@playwright/test": "^1.55.0"
+    "@playwright/test": "^1.55.0",
+    "prettier": "3.6.2"
   }
 }

@@ -2,6 +2,12 @@
 
 A React discussion board with live nested replies, optional accounts, attachments and full-text search. The backend uses Express and Sequelize with a Node.js API gateway. PostgreSQL stores posts, Redis caches pages, RabbitMQ carries notifications, and Elasticsearch indexes public text.
 
+## Source languages and checks
+
+Server code, workers and server tests use strict TypeScript. Run npm ci and npm run typecheck in the repository root and again in edge. Docker compiles both packages to dist. The UI is shared React JSX. Browser automation and external API checks run on Node.js.
+
+Install dependencies inside e2e with npm ci. From the root, run node e2e/node_modules/prettier/bin/prettier.cjs --check . and ruff format --check . to repeat the formatting checks. Run the browser suite only against disposable data.
+
 ## Run
 
 Use Docker Desktop or Docker Engine with recent Compose v2. The first build downloads the service images. Elasticsearch needs additional RAM and may take a few minutes to start. From the repository root run
@@ -17,7 +23,7 @@ Only the web port is published on loopback. Defaults are for disposable local us
 1. Post as a guest or choose Sign in → Create account. Use test data. Comment emails are public.
 2. Enter an alphanumeric name, email, optional HTTP(S) homepage and text. Select a word for formatting, then preview it. Use &amp; for a literal ampersand. Enter the five characters in the image. Click the image for a new code.
 3. Attach a UTF-8 text file up to 100 KiB or a JPEG, GIF or PNG. The browser caps images at 5 MiB and the server at 20 megapixels. The first frame becomes a PNG within 320 × 240. Open files in the viewer.
-4. Open a second tab. Publish a reply and observe the update. Use the parent link or collapse a discussion. Sort roots by author, email or date. Pages contain 25 discussions, newest first by default.
+4. Open a second tab. Publish a reply and observe the update. Expand a thread to load 20 direct replies at a time. Use the parent link or collapse a discussion. Sort roots by author, email or date. Pages contain 25 discussions, newest first by default.
 5. Search by author or body. The index updates asynchronously. Clear search to return to discussions.
 
 ## Local load test

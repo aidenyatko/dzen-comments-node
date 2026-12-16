@@ -1,10 +1,12 @@
 #!/bin/sh
 set -eu
-test "$#" = 1 || { echo "Supply a read-only SQLite snapshot"; exit 1; }
+test "$#" = 1 || {
+  echo "Supply a read-only SQLite snapshot"
+  exit 1
+}
 test -f "$1"
 docker compose up -d --wait db
 python3 - "$1" <<'PY'
-import csv
 import pathlib
 import sqlite3
 import subprocess

@@ -9,11 +9,7 @@
     "skipLibCheck": true,
     "noEmitOnError": true,
     "outDir": "dist",
-    "types": [
-      "node"
-    ]
+    "types": ["node"]
   },
-  "include": [
-    "*.ts"
-  ]
+  "include": ["*.ts"]
 }
