@@ -1,13 +1,16 @@
-const {start,codes,db}=require('./server')
-const assert=require('node:assert/strict')
-require('node:test')('comment lifecycle',async t=>{
+import test from 'node:test'
+import sharp from 'sharp'
+import {AttachmentService} from './validation'
+import {start,codes,db} from './server'
+import assert from 'node:assert/strict'
+test('comment lifecycle',async t=>{
   if(process.env.PGDATABASE!=='margin_test') throw Error('Test database required')
   await db.sync({force:true})
   const server=await start(0)
   t.after(async()=>{server.close();await db.close()})
-  const url='http://localhost:'+server.address().port
-  const get=path=>fetch(url+path).then(r=>r.json())
-  const post=async (data,key)=>{
+  const url='http://localhost:'+(server.address() as {port:number}).port
+  const get=async(path:string)=>await (await fetch(url+path)).json() as {id:string,count:number,rows:Array<{id:number,parent:number,hasReplies:boolean,file:boolean,ip?:string}>,next:number|null}
+  const post=async (data:Record<string,unknown>,key?:string)=>{
     const {id}=await get('/captcha')
     return fetch(url+'/comments',{method:'POST',headers:{'Content-Type':'application/json',...(key?{'Idempotency-Key':key}:{})},body:JSON.stringify({id,code:codes.get(id),name:'Jane',email:'j@example.com',body:'Hi',...data})})
   }
@@ -48,10 +51,10 @@ require('node:test')('comment lifecycle',async t=>{
   assert.equal((await get('/comments')).count,2)
 })
 
-require('node:test')('resize supported images proportionally',async()=>{
-  const {AttachmentService}=require('./validation')
-  const sharp=require('sharp')
-  for(const type of ['jpeg','gif','png']){
+test('resize supported images proportionally',async()=>{
+  
+  
+  for(const type of ['jpeg','gif','png'] as const){
     const data=await sharp({create:{width:1000,height:500,channels:3,background:'white'}}).toFormat(type).toBuffer()
     const output=await new AttachmentService().decode('data:image/'+type+';base64,'+data.toString('base64'))
     const {width,height}=await sharp(Buffer.from(output.split(',')[1],'base64')).metadata()

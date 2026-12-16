@@ -1,16 +1,21 @@
-const express=require('express')
-const jwt=require('jsonwebtoken')
-const {signingKey}=require('./signing')
-const {createClient}=require('redis')
-const {WebSocketServer}=require('ws')
+import type {Request,Response,NextFunction} from 'express'
+import SessionController from './session-controller'
+import CommentIndex from './search'
+import graph from './graph'
+import DiscussionHub from './hub'
+import express from 'express'
+import jwt from 'jsonwebtoken'
+import {signingKey} from './signing'
+import {createClient} from 'redis'
+import {WebSocketServer} from 'ws'
 const redis=createClient({url:'redis://redis:6379'})
 const app=express()
 if(process.env.BEHIND_CADDY==='1') app.set('trust proxy',1)
 const secret=signingKey()
-const sessions=new (require('./session-controller'))(redis,secret)
+const sessions=new SessionController(redis,secret)
 const authority={audience:'comments:create',issuer:'margin'}
 app.disable('x-powered-by')
-const RequestPolicy=require('./http')
+import RequestPolicy from './http'
 const policy=new RequestPolicy(redis,secret)
 app.use(policy.handle.bind(policy))
 app.use(express.json({limit:'8mb'}))
@@ -20,18 +25,19 @@ app.use((req,res,next)=>{
   next()
 })
 
-async function upstream(path,req){
+async function upstream(path:string,req?:Request){
   const post=req?.method==='POST'
   const response=await fetch('http://app:8000'+path,{
     redirect:'error',signal:AbortSignal.timeout(12000),
-    headers:{...(req?.get('idempotency-key')?{'idempotency-key':req.get('idempotency-key')}:{}),
+    headers:{...(req?.get('idempotency-key')?{'idempotency-key':req.get('idempotency-key')!}:{}),
       'x-challenge-valid':String(Boolean(req?.verified)),'content-type':'application/json','user-agent':/mobile|android|iphone/i.test(req?.get('user-agent')||'')?'mobile':'other','x-client-ip':req?.fingerprint||'internal'},
-    method:post?'POST':'GET',body:post?JSON.stringify(req.body):undefined
+    method:post?'POST':'GET',body:post?JSON.stringify(req?.body):undefined
   })
   return response
 }
 
-async function listing({sort='created',direction='desc',page='1'},res){
+async function listing({sort='created',direction='desc',page='1'}:Record<string,unknown>,res:Response){
+  if(typeof sort!=='string'||typeof direction!=='string'||typeof page!=='string')throw Error('Invalid page')
   if(!['created','name','email'].includes(sort)||!['asc','desc'].includes(direction)||!/^[1-9]\d{0,6}$/.test(String(page))) throw Error('Invalid page')
   const path='/comments?'+new URLSearchParams({sort,direction,page})
   const key='page:'+(await redis.get('generation')||0)+':'+path
@@ -49,9 +55,9 @@ async function listing({sort='created',direction='desc',page='1'},res){
 }
 
 app.all('/auth/:action',(req,res)=>sessions.handle(req,res))
-const search=new (require('./search'))()
+const search=new CommentIndex()
 app.get('/search',(req,res)=>search.query(req,res))
-app.post('/graphql',require('./graph')())
+app.post('/graphql',graph())
 app.get('/health',async(req,res)=>{
   const ready=await redis.get('worker') && (await upstream('/')).ok
   res.status(ready?200:503).json({ready:Boolean(ready)})
@@ -66,7 +72,7 @@ app.get('/replies/:id',async(req,res)=>{
 app.get('/captcha',async(req,res)=>{
   const response=await upstream('/captcha',req)
   if(!response.ok) throw Error('Challenge unavailable')
-  const challenge=await response.json()
+  const challenge=await response.json() as {id:string;image:string}
   const token=jwt.sign({sub:challenge.id},secret,{...authority,expiresIn:180})
   res.json({...challenge,token})
 })
@@ -80,7 +86,7 @@ app.post('/comments',async(req,res,next)=>{
   let subject
   try{
     const token=req.get('authorization')?.match(/^Bearer ([\w.-]+)$/)?.[1]
-    subject=jwt.verify(token,secret,{...authority,algorithms:['HS256']}).sub
+    if(token){const claims=jwt.verify(token,secret,{...authority,algorithms:['HS256']});if(typeof claims!=='string')subject=claims.sub}
   }catch{}
   req.verified=Boolean(subject && subject===req.body?.id)
   if(!req.verified && !req.get('idempotency-key'))return res.status(401).json({error:'Refresh your verification code'})
@@ -94,7 +100,7 @@ app.use(async(req,res)=>{
   if(response.status===201)redis.incr('generation').catch(()=>console.warn('{"event":"cache_invalidation_delayed"}'))
   res.status(response.status).type(response.headers.get('content-type')||'application/octet-stream').send(Buffer.from(await response.arrayBuffer()))
 })
-app.use((err,req,res,next)=>{
+app.use((err:Error&{status?:number},req:Request,res:Response,next:NextFunction)=>{
   const status=err.status||(err.message==='Invalid page'?400:503)
 
   res.status(status).json({error:status>=500?'Service unavailable':'Invalid request'})
@@ -107,7 +113,7 @@ async function main(){
   subscriber.on('error',()=>console.error(JSON.stringify({event:'redis_unavailable'})))
   await subscriber.connect()
   const sockets=new WebSocketServer({server:app.listen(8000),path:'/ws',maxPayload:1024})
-  const hub=new (require('./hub'))(sockets)
+  const hub=new DiscussionHub(sockets)
   await subscriber.subscribe('updates',message=>hub.enqueue(message))
 }
 main().catch(error=>{console.error(JSON.stringify({event:'startup_failed'}));process.exit(1)})

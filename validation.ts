@@ -1,14 +1,15 @@
-const {SaxesParser}=require('saxes')
-const sharp=require('sharp')
-const validator=require('validator')
-function check(ok) {
+import type {CommentInput} from './types'
+import {SaxesParser} from 'saxes'
+import sharp from 'sharp'
+import validator from 'validator'
+function check(ok:unknown): asserts ok {
   if (!ok) throw Error('Invalid input')
 }
-function link(url) {
+function link(url:unknown) {
   return typeof url==='string' && /^https?:\/\/[^\s\\]+$/i.test(url) && new URL(url).hostname
 }
 class CommentPolicy {
-  validate({name,email,home='',body}) {
+  validate({name,email,home='',body}:CommentInput) {
   check(typeof name==='string' && /^[a-zA-Z0-9]{1,64}$/.test(name))
   check(typeof email==='string' && validator.isEmail(email) && email.length<=254)
   check(home==='' || (link(home) && home.length<=500))
@@ -30,7 +31,9 @@ class CommentPolicy {
 class AttachmentService {
   async decode(value='') {
   if(!value) return ''
-  const [,type,data]=/^data:(text\/plain|image\/(?:png|jpeg|gif));base64,([A-Za-z0-9+/]+=*)$/.exec(value)
+  const match=/^data:(text\/plain|image\/(?:png|jpeg|gif));base64,([A-Za-z0-9+/]+=*)$/.exec(value)
+  check(match)
+  const [,type,data]=match
   const buffer=Buffer.from(data,'base64')
   if(type==='text/plain'){
     check(buffer.length<=102400 && !buffer.includes(0))
@@ -42,4 +45,4 @@ class AttachmentService {
   return 'data:image/png;base64,'+(await image.rotate().resize(320,240,{fit:'inside',withoutEnlargement:true}).png().toBuffer()).toString('base64')
 }
 }
-module.exports={check,CommentPolicy,AttachmentService}
+export {check,CommentPolicy,AttachmentService}

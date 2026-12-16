@@ -1,14 +1,24 @@
-const {createHash}=require('node:crypto')
-const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex')
+import type {CommentInput,ClientContext,PostFields,RecordFields} from './types'
+import type {DataType,Transaction,FindAttributeOptions} from 'sequelize'
+import type {AttachmentService,CommentPolicy} from './validation'
+import {createHash} from 'node:crypto'
+const digest=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex')
 class PublicationConflict extends Error {}
-const {Sequelize,DataTypes,Model,Op,literal}=require('sequelize')
-const {check}=require('./validation')
-const db=new Sequelize(process.env.PGDATABASE,process.env.PGUSER,process.env.PGPASSWORD,{
+import {Sequelize,DataTypes,Model,Op,literal} from 'sequelize'
+import {check} from './validation'
+const db=new Sequelize(process.env.PGDATABASE!,process.env.PGUSER!,process.env.PGPASSWORD,{
   host:process.env.PGHOST, dialect:'postgres', logging:false
 })
-const required=type=>({type,allowNull:false})
-class Comment extends Model {}
+const required=(type:DataType)=>({type,allowNull:false})
+class Comment extends Model<RecordFields & {id:number},RecordFields> {
+ declare id:number
+ declare publication_hash:string|null
+ declare root:number|null
+ declare created:number
+ declare attachment:string
+}
 Comment.init({
+ id:{type:DataTypes.INTEGER,autoIncrement:true,primaryKey:true},
   publication_key:{type:DataTypes.STRING(64),unique:true},publication_hash:DataTypes.STRING(64),
   author_id:DataTypes.INTEGER, name:required(DataTypes.STRING(64)), email:required(DataTypes.STRING(254)),
   home:required(DataTypes.STRING(500)), created:required(DataTypes.BIGINT),
@@ -19,9 +29,9 @@ Comment.init({
 }, {sequelize:db, tableName:'comments',timestamps:false})
 
 class CommentRepository {
-  constructor(model=Comment){ this.model=model }
-  get(id,transaction){ return this.model.findByPk(id,{transaction}) }
-  async publishOnce(key,hash,prepare){
+  constructor(private readonly model=Comment){}
+  get(id:number,transaction?:Transaction){ return this.model.findByPk(id,{transaction}) }
+  async publishOnce(key:string|null,hash:string|null,prepare:(tx:Transaction)=>Promise<PostFields>){
     return db.transaction(async transaction=>{
       if(key){
         await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',{bind:[key],transaction})
@@ -35,22 +45,22 @@ class CommentRepository {
       return this.model.create({...fields,publication_key:key,publication_hash:hash},{transaction})
     })
   }
-  async list(query){
+  async list(query:Record<string,unknown>){
   const {sort='created',direction='desc',page='1'}=query
-  check(['name','email','created'].includes(sort) && ['asc','desc'].includes(direction) && /^[1-9]\d{0,6}$/.test(page))
+  check(typeof sort==='string' && typeof direction==='string' && typeof page==='string' && ['name','email','created'].includes(sort) && ['asc','desc'].includes(direction) && /^[1-9]\d{0,6}$/.test(page))
   const {rows,count}=await this.model.findAndCountAll({where:{root:null},attributes:this.fields(),
-    order:[[sort,direction],['id',direction]],limit:25,offset:(page-1)*25})
+    order:[[sort,direction],['id',direction]],limit:25,offset:(Number(page)-1)*25})
   return {count,rows:this.serialize(rows)}
   }
-  fields(){
+  fields():FindAttributeOptions{
     return ['id','name','email','home','created','body','parent','root',
       [literal("attachment <> ''"),'file'],
       [literal('EXISTS (SELECT 1 FROM comments AS child WHERE child.parent = "Comment".id)'),'hasReplies']]
   }
-  serialize(rows){
+  serialize(rows:Comment[]){
     return rows.map(row=>({...row.toJSON(),created:Number(row.created)}))
   }
-  async children(parent,before){
+  async children(parent:number,before?:number){
     check(Number.isSafeInteger(parent) && parent>0 && parent<=2147483647)
     check(before===undefined || (Number.isSafeInteger(before) && before>0 && before<=2147483647))
     const rows=await this.model.findAll({attributes:this.fields(),
@@ -60,12 +70,8 @@ class CommentRepository {
 }
 
 class CommentService {
-  constructor(repository, policy, files){
-    this.repository=repository
-    this.policy=policy
-    this.files=files
-  }
-  async publish(data, client, requestKey, verify){
+  constructor(private readonly repository:CommentRepository,private readonly policy:CommentPolicy,private readonly files:AttachmentService){}
+  async publish(data:CommentInput,client:ClientContext,requestKey:string|undefined,verify:()=>void){
   const {name,email,home='',body,parent=null,attachment}=data
   check(requestKey===undefined || /^[A-Za-z0-9_-]{16,128}$/.test(requestKey))
   const key=requestKey?digest([client.authorId,requestKey]):null
@@ -80,4 +86,4 @@ class CommentService {
   })
   }
 }
-module.exports={PublicationConflict,db,CommentRepository,CommentService}
+export {PublicationConflict,db,CommentRepository,CommentService}
