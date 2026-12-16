@@ -24,7 +24,8 @@ async function upstream(path,req){
   const post=req?.method==='POST'
   const response=await fetch('http://app:8000'+path,{
     redirect:'error',signal:AbortSignal.timeout(12000),
-    headers:{'content-type':'application/json','user-agent':/mobile|android|iphone/i.test(req?.get('user-agent')||'')?'mobile':'other','x-client-ip':req?.fingerprint||'internal'},
+    headers:{...(req?.get('idempotency-key')?{'idempotency-key':req.get('idempotency-key')}:{}),
+      'x-challenge-valid':String(Boolean(req?.verified)),'content-type':'application/json','user-agent':/mobile|android|iphone/i.test(req?.get('user-agent')||'')?'mobile':'other','x-client-ip':req?.fingerprint||'internal'},
     method:post?'POST':'GET',body:post?JSON.stringify(req.body):undefined
   })
   return response
@@ -75,9 +76,8 @@ app.post('/comments',async(req,res,next)=>{
     const token=req.get('authorization')?.match(/^Bearer ([\w.-]+)$/)?.[1]
     subject=jwt.verify(token,secret,{...authority,algorithms:['HS256']}).sub
   }catch{}
-  if(!subject || subject!==req.body?.id || !await redis.set('attempt:'+subject,'1',{NX:true,EX:190})){
-    return res.status(401).json({error:'Refresh your verification code'})
-  }
+  req.verified=Boolean(subject && subject===req.body?.id)
+  if(!req.verified && !req.get('idempotency-key'))return res.status(401).json({error:'Refresh your verification code'})
   next()
 })
 app.use(async(req,res)=>{
@@ -85,7 +85,7 @@ app.use(async(req,res)=>{
     || req.method==='POST' && ['/preview','/comments'].includes(req.path)
   if(!allowed) return res.sendStatus(404)
   const response=await upstream(req.path,req)
-  if(response.status===201) await redis.incr('generation')
+  if(response.status===201)redis.incr('generation').catch(()=>console.warn('{"event":"cache_invalidation_delayed"}'))
   res.status(response.status).type(response.headers.get('content-type')||'application/octet-stream').send(Buffer.from(await response.arrayBuffer()))
 })
 app.use((err,req,res,next)=>{

@@ -1,11 +1,11 @@
 const express = require('express')
-const { WebSocketServer } = require('ws')
 const { randomInt, randomUUID } = require('crypto')
 const sharp = require('sharp')
-const {db,CommentRepository,CommentService}=require('./comments')
+const {db,CommentRepository,CommentService,PublicationConflict}=require('./comments')
 const {CommentPolicy,AttachmentService}=require('./validation')
 const repository=new CommentRepository()
 const policy=new CommentPolicy()
+class ChallengeExpired extends Error {}
 const app=express()
 app.use(express.json({limit:'8mb'}),express.static('public'))
 const codes=new Map()
@@ -27,21 +27,26 @@ app.get('/files/:id',async(req,res)=>{
 })
 app.post('/preview',(req,res)=>{policy.validate(req.body);res.json({body:req.body.body})})
 app.post('/comments',async(req,res)=>{
-  const {id,code}=req.body
-  const expected=codes.get(id)
-  codes.delete(id)
-  if(!expected || expected!==code?.toUpperCase()) throw Error('Incorrect or expired CAPTCHA')
+  function verify(){
+    if(req.get('x-challenge-valid')==='false')throw new ChallengeExpired()
+    const {id,code}=req.body
+    const expected=codes.get(id)
+    codes.delete(id)
+    if(!expected) throw new ChallengeExpired()
+    if(expected!==code?.toUpperCase()) throw Error('Incorrect or expired CAPTCHA')
+  }
   const client={authorId:req.body.author_id??null,fingerprint:req.get('x-client-ip')||req.ip,device:(req.get('user-agent')||'').slice(0,512)}
-  const row=await service.publish(req.body,client)
+  const row=await service.publish(req.body,client,req.get('idempotency-key'),verify)
   res.status(201).json({id:row.id})
-  for(const client of sockets.clients) if(client.readyState===1) client.send('updated')
 })
-app.use((err,req,res,next)=>res.status(err.name.startsWith('Sequelize')?503:400).json({error:err.message==='Incorrect or expired CAPTCHA'?err.message:'Check your fields, markup and attachment'}))
-let sockets
+app.use((err,req,res,next)=>{
+  if(err instanceof PublicationConflict)return res.status(409).json({error:'Publication key already used with different content'})
+  if(err instanceof ChallengeExpired)return res.status(401).json({error:'Refresh your verification code'})
+  res.status(err.name.startsWith('Sequelize')?503:400).json({error:err.message==='Incorrect or expired CAPTCHA'?err.message:'Check your fields, markup and attachment'})
+})
 async function start(port){
   await db.authenticate()
   const server=app.listen(port)
-  sockets=new WebSocketServer({server,path:'/ws'})
   return server
 }
 if(require.main===module) start(8000)

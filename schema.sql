@@ -6,6 +6,8 @@ CREATE TABLE accounts (
 );
 CREATE TABLE comments (
   id INTEGER PRIMARY KEY AUTO_INCREMENT,
+  publication_key VARCHAR(64) UNIQUE,
+  publication_hash VARCHAR(64),
   author_id INTEGER,
   parent INTEGER,
   root INTEGER,
