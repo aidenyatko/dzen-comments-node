@@ -18,7 +18,7 @@ app.get('/captcha', async(req,res)=>{
   const image=await sharp(Buffer.from(svg)).png().toBuffer()
   res.set('Cache-Control','no-store').json({id,image:'data:image/png;base64,'+image.toString('base64')})
 })
-const service=new CommentService(repository,policy,new AttachmentService(),codes)
+const service=new CommentService(repository,policy,new AttachmentService())
 app.get('/comments',async(req,res)=>res.json(await repository.list(req.query)))
 app.get('/files/:id',async(req,res)=>{
   const row=await repository.get(req.params.id)
@@ -27,7 +27,12 @@ app.get('/files/:id',async(req,res)=>{
 })
 app.post('/preview',(req,res)=>{policy.validate(req.body);res.json({body:req.body.body})})
 app.post('/comments',async(req,res)=>{
-  const row=await service.publish(req)
+  const {id,code}=req.body
+  const expected=codes.get(id)
+  codes.delete(id)
+  if(!expected || expected!==code?.toUpperCase()) throw Error('Incorrect or expired CAPTCHA')
+  const client={authorId:req.body.author_id??null,fingerprint:req.get('x-client-ip')||req.ip,device:(req.get('user-agent')||'').slice(0,512)}
+  const row=await service.publish(req.body,client)
   res.status(201).json({id:row.id})
   for(const client of sockets.clients) if(client.readyState===1) client.send('updated')
 })

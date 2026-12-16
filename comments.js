@@ -32,22 +32,18 @@ class CommentRepository {
 }
 
 class CommentService {
-  constructor(repository, policy, files, codes){
+  constructor(repository, policy, files){
     this.repository=repository
     this.policy=policy
     this.files=files
-    this.codes=codes
   }
-  async publish(req){
-  const {id,code,name,email,home='',body,parent=null,attachment}=req.body
-  const expected=this.codes.get(id)
-  this.codes.delete(id)
-  if(!expected || expected!==code?.toUpperCase()) throw Error('Incorrect or expired CAPTCHA')
-  this.policy.validate(req.body)
+  async publish(data, client){
+  const {name,email,home='',body,parent=null,attachment}=data
+  this.policy.validate(data)
   check(parent===null || Number.isSafeInteger(parent))
   const target=parent===null ? null : await this.repository.get(parent)
   check(parent===null || target)
-  return this.repository.create({author_id:req.body.author_id??null,name,email,home,body,parent,root:target?.root??parent,created:Date.now(),ip:req.get("x-client-ip")||req.ip,agent:(req.get('user-agent')||'').slice(0,512),attachment:await this.files.decode(attachment)})
+  return this.repository.create({author_id:client.authorId,name,email,home,body,parent,root:target?.root??parent,created:Date.now(),ip:client.fingerprint,agent:client.device,attachment:await this.files.decode(attachment)})
   }
 }
 module.exports={db,CommentRepository,CommentService}
