@@ -15,6 +15,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - run: npm audit --prefix e2e --audit-level=high
       - run: npm audit --prefix web --audit-level=high
       - run: npm audit --audit-level=high
         if: always()

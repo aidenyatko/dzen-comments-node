@@ -44,3 +44,7 @@ Run the full integration suite only on disposable volumes. It inserts data and e
 - [PostgreSQL DDL](postgres.sql) and [MySQL Workbench equivalent](schema.sql)
 
 In MySQL Workbench import schema.sql via File → Import → Reverse Engineer MySQL Create Script. The running service uses PostgreSQL.
+
+## Browser suite
+
+The Test workflow runs Playwright against the Compose stack on each push. For local execution use a disposable Compose project, start the stack, then run npm ci and npm test inside e2e with TEST_DATA=disposable in the environment. Use installed Chrome locally. CI installs Chromium. The suite writes test accounts and fixture discussions to PostgreSQL, checks live reply delivery, pagination, search and session persistence, and simulates a lost network response to check retry keys. Do not run it against production.
