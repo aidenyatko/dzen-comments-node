@@ -7,7 +7,7 @@ const redis=createClient({url:'redis://redis:6379'})
 const app=express()
 if(process.env.BEHIND_CADDY==='1') app.set('trust proxy',1)
 const secret=signingKey()
-const sessions=new (require('./sessions'))(redis,secret)
+const sessions=new (require('./session-controller'))(redis,secret)
 const authority={audience:'comments:create',issuer:'margin'}
 app.disable('x-powered-by')
 const RequestPolicy=require('./http')
