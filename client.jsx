@@ -167,7 +167,12 @@ function Thread({row,depth=0,parent,open,reply,events,flat=false}){
       invalidate(n=>n+1)
     }
     events.addEventListener(String(row.id),notify)
-    return ()=>events.removeEventListener(String(row.id),notify)
+    const reconnect=()=>invalidate(n=>n+1)
+    events.addEventListener('reconnect',reconnect)
+    return ()=>{
+      events.removeEventListener(String(row.id),notify)
+      events.removeEventListener('reconnect',reconnect)
+    }
   },[row.id,events])
   async function load(cursor=null){
     request.current?.abort()
@@ -178,8 +183,13 @@ function Thread({row,depth=0,parent,open,reply,events,flat=false}){
     try{
       const data=await api('/replies/'+row.id+(cursor?'?before='+cursor:''),null,controller.signal)
       if(controller.signal.aborted)return
-      setItems(old=>cursor?[...old,...data.rows]:data.rows)
-      advance(data.next)
+      if(!cursor&&items.length&&data.rows.some(item=>item.id===items[0].id)){
+        const ids=new Set(data.rows.map(row=>row.id))
+        setItems([...data.rows,...items.filter(item=>!ids.has(item.id))])
+      }else{
+        setItems(old=>cursor?[...old,...data.rows]:data.rows)
+        advance(data.next)
+      }
     }catch(e){
       if(!controller.signal.aborted)fail(e.message)
     }finally{
@@ -231,17 +241,43 @@ function App(){
     api(url,null,controller.signal).then(data=>{set(data);fail('')}).catch(e=>{if(e.name!=='AbortError') fail('Unable to load comments')})
     return ()=>controller.abort()
   },[page,sort,direction,version,search])
+  const connection=useRef(null)
+  const subscription=useRef('')
   useEffect(()=>{
-    let socket,timer
+    const roots=search?[]:result.rows.map(row=>row.id)
+    subscription.current=JSON.stringify({roots,listing:!search})
+    if(connection.current?.readyState===1)connection.current.send(subscription.current)
+  },[result,search])
+  useEffect(()=>{
+    let disposed=false,timer,flush,reconnected=false
     function connect(){
-      socket=new WebSocket(location.origin.replace(/^http/,'ws')+'/ws')
-      socket.onopen=()=>{status(true);update()}
-      socket.onmessage=update
-      socket.onclose=()=>{status(false);timer=setTimeout(connect,2000)}
+      const socket=new WebSocket(location.origin.replace(/^http/,'ws')+'/ws')
+      connection.current=socket
+      socket.onopen=()=>{
+        if(disposed)return
+        status(true)
+        socket.send(subscription.current)
+        if(reconnected){
+          update()
+          events.dispatchEvent(new Event('reconnect'))
+        }
+        reconnected=true
+      }
+      socket.onmessage=event=>{
+        const {root,parents}=JSON.parse(event.data)
+        if(!root){
+          flush??=setTimeout(()=>{flush=undefined;update()},400)
+        }else for(const parent of parents)events.dispatchEvent(new Event(String(parent)))
+      }
+      socket.onclose=()=>{
+        if(disposed)return
+        status(false)
+        timer=setTimeout(connect,2000)
+      }
     }
     connect()
-    return ()=>{clearTimeout(timer);socket.onclose=null;socket.close()}
-  },[])
+    return ()=>{disposed=true;clearTimeout(flush);clearTimeout(timer);connection.current?.close()}
+  },[events])
   async function open(id){
     try{const {data}=await api('/files/'+id);view(data);modal.current.showModal()}catch{fail('Could not open attachment')}
   }

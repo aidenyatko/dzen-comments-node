@@ -21,21 +21,22 @@ async function run(){
   await channel.consume(queue,async message=>{
     if(!message) return fatal('Consumer cancelled')
     try{
-      const id=message.content.toString()
+      const payload=message.content.toString()
+      const {id}=JSON.parse(payload)
       await redis.eval(`
         if redis.call('SET','event:'..ARGV[1],'1','NX','EX',86400) then
           redis.call('INCR','generation')
-          redis.call('PUBLISH','updates',ARGV[1])
+          redis.call('PUBLISH','updates',ARGV[2])
         end
-        return 1`,{arguments:[id]})
+        return 1`,{arguments:[String(id),payload]})
       channel.ack(message)
     }catch(error){fatal(error)}
   })
   let heartbeat=0
   while(true){
-    const {rows}=await db.query('SELECT id FROM comment_events ORDER BY id LIMIT 128')
-    for(const {id} of rows){
-      channel.sendToQueue(queue,Buffer.from(String(id)),{persistent:true,messageId:String(id),type:'comment.created'})
+    const {rows}=await db.query('SELECT c.id,c.parent,c.root FROM comment_events e JOIN comments c ON e.id=c.id ORDER BY e.id LIMIT 128')
+    for(const event of rows){
+      channel.sendToQueue(queue,Buffer.from(JSON.stringify(event)),{persistent:true,messageId:String(event.id),type:'comment.created'})
     }
     if(rows.length){
       await channel.waitForConfirms()

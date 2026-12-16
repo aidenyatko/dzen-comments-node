@@ -107,8 +107,7 @@ async function main(){
   subscriber.on('error',()=>console.error(JSON.stringify({event:'redis_unavailable'})))
   await subscriber.connect()
   const sockets=new WebSocketServer({server:app.listen(8000),path:'/ws',maxPayload:1024})
-  await subscriber.subscribe('updates',()=>{
-    for(const socket of sockets.clients) if(socket.readyState===1) socket.send('updated')
-  })
+  const hub=new (require('./hub'))(sockets)
+  await subscriber.subscribe('updates',message=>hub.enqueue(message))
 }
 main().catch(error=>{console.error(JSON.stringify({event:'startup_failed'}));process.exit(1)})
