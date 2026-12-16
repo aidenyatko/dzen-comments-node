@@ -57,6 +57,12 @@ app.get('/health',async(req,res)=>{
   res.status(ready?200:503).json({ready:Boolean(ready)})
 })
 app.get('/comments',async(req,res)=>res.type("json").send(await listing(req.query,res)))
+app.get('/replies/:id',async(req,res)=>{
+  if(!/^[1-9]\d{0,9}$/.test(req.params.id))return res.status(400).json({error:'Invalid parent'})
+  const cursor=req.query.before
+  const response=await upstream('/replies/'+req.params.id+(cursor===undefined?'':'?before='+encodeURIComponent(String(cursor))))
+  res.status(response.status).json(await response.json())
+})
 app.get('/captcha',async(req,res)=>{
   const response=await upstream('/captcha',req)
   if(!response.ok) throw Error('Challenge unavailable')
@@ -101,8 +107,7 @@ async function main(){
   subscriber.on('error',()=>console.error(JSON.stringify({event:'redis_unavailable'})))
   await subscriber.connect()
   const sockets=new WebSocketServer({server:app.listen(8000),path:'/ws',maxPayload:1024})
-  await subscriber.subscribe('updates',()=>{
-    for(const socket of sockets.clients) if(socket.readyState===1) socket.send('updated')
-  })
+  const hub=new (require('./hub'))(sockets)
+  await subscriber.subscribe('updates',message=>hub.enqueue(message))
 }
 main().catch(error=>{console.error(JSON.stringify({event:'startup_failed'}));process.exit(1)})

@@ -19,6 +19,20 @@ jobs:
         with:
           node-version: '22'
       - run: TEST_RESTART=1 node session-test.cjs 3101
+      - run: npm ci
+        working-directory: e2e
+      - run: npx playwright install --with-deps chromium
+        working-directory: e2e
+      - run: npm test
+        working-directory: e2e
+        env:
+          TEST_DATA: disposable
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: browser-failures
+          path: e2e/test-results/
+          if-no-files-found: ignore
       - run: node http-test.cjs 3101
       - run: node search-test.cjs 3101
       - if: failure()

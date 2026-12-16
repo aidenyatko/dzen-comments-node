@@ -5,9 +5,10 @@ All paths share the UI origin. Use application/json for requests. Validation err
 - GET /captcha returns token (JWT), id and image (PNG data URL). One submission per challenge, valid for three minutes.
 - POST /preview validates name, email, optional home and body. Returns body. Allowed XML elements are i, code, strong and a with an HTTP(S) href and optional title.
 - POST /comments requires Authorization: Bearer <token> from the same challenge. Invalid, expired or replayed tokens return 401. The JSON body accepts the preview fields plus id, code, optional integer parent and optional attachment (base64 data URL for image/png, image/jpeg, image/gif or text/plain). Returns HTTP 201 and the new integer id.
-- GET /comments?page=1&sort=created&direction=desc returns count of root posts and rows for the selected roots and their descendants. Sort by name, email or created with asc or desc. Timestamps are Unix milliseconds.
+- GET /comments?page=1&sort=created&direction=desc returns count of root posts and up to 25 root rows with hasReplies flags. Sort by name, email or created with asc or desc. Timestamps are Unix milliseconds.
+- GET /replies/{parent}?before={id} returns up to 20 direct children, newest first. Omit before on the first call and use the next cursor until it is null.
 - GET /files/{id} returns data as a data URL or HTTP 404.
-- WS /ws sends updated after insertion. Fetch the current page again.
+- WS /ws accepts a JSON subscription such as {"roots":[12,45],"listing":true}. Up to 25 visible thread IDs are supported. A root of 0 in an event indicates a listing update. For reply events refresh only expanded parents in the parents array. Notifications for the same thread are grouped over 300 ms. Resubscribe and reconcile after reconnecting.
 
 Example preview request
 

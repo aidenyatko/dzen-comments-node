@@ -1,7 +1,7 @@
 const {createHash}=require('node:crypto')
 const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex')
 class PublicationConflict extends Error {}
-const {Sequelize,DataTypes,Model,Op}=require('sequelize')
+const {Sequelize,DataTypes,Model,Op,literal}=require('sequelize')
 const {check}=require('./validation')
 const db=new Sequelize(process.env.PGDATABASE,process.env.PGUSER,process.env.PGPASSWORD,{
   host:process.env.PGHOST, dialect:'postgres', logging:false
@@ -38,13 +38,24 @@ class CommentRepository {
   async list(query){
   const {sort='created',direction='desc',page='1'}=query
   check(['name','email','created'].includes(sort) && ['asc','desc'].includes(direction) && /^[1-9]\d{0,6}$/.test(page))
-  const attributes={exclude:['ip','agent','attachment','author_id','publication_key','publication_hash']}
-  const {rows,count}=await this.model.findAndCountAll({where:{root:null},attributes,order:[[sort,direction],['id',direction]],limit:25,offset:(page-1)*25})
-  const replies=await this.model.findAll({where:{root:{[Op.in]:rows.map(r=>r.id)}},attributes,order:[['id','ASC']]})
-  const result=rows.concat(replies)
-  const files=await this.model.findAll({attributes:['id'],where:{id:result.map(r=>r.id),attachment:{[Op.ne]:''}}})
-  const ids=new Set(files.map(f=>f.id))
-  return {count,rows:result.map(r=>({...r.toJSON(),created:Number(r.created),file:ids.has(r.id)}))}
+  const {rows,count}=await this.model.findAndCountAll({where:{root:null},attributes:this.fields(),
+    order:[[sort,direction],['id',direction]],limit:25,offset:(page-1)*25})
+  return {count,rows:this.serialize(rows)}
+  }
+  fields(){
+    return ['id','name','email','home','created','body','parent','root',
+      [literal("attachment <> ''"),'file'],
+      [literal('EXISTS (SELECT 1 FROM comments AS child WHERE child.parent = "Comment".id)'),'hasReplies']]
+  }
+  serialize(rows){
+    return rows.map(row=>({...row.toJSON(),created:Number(row.created)}))
+  }
+  async children(parent,before){
+    check(Number.isSafeInteger(parent) && parent>0 && parent<=2147483647)
+    check(before===undefined || (Number.isSafeInteger(before) && before>0 && before<=2147483647))
+    const rows=await this.model.findAll({attributes:this.fields(),
+      where:{parent,...(before?{id:{[Op.lt]:before}}:{})},order:[['id','DESC']],limit:21})
+    return {rows:this.serialize(rows.slice(0,20)),next:rows.length>20?rows[19].id:null}
   }
 }
 

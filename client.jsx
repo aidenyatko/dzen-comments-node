@@ -151,7 +151,76 @@ function Composer({target,cancel,done,user}){
   </form>
 }
 
+function Thread({row,depth=0,parent,open,reply,events,flat=false}){
+  const [visible,show]=useState(false)
+  const [available,mark]=useState(row.hasReplies)
+  const [items,setItems]=useState([])
+  const [next,advance]=useState(null)
+  const [error,fail]=useState('')
+  const [busy,wait]=useState(false)
+  const [revision,invalidate]=useState(0)
+  const request=useRef(null)
+  useEffect(()=>{
+    const notify=event=>{
+      mark(true)
+      if(event.detail?.local)show(true)
+      invalidate(n=>n+1)
+    }
+    events.addEventListener(String(row.id),notify)
+    const reconnect=()=>invalidate(n=>n+1)
+    events.addEventListener('reconnect',reconnect)
+    return ()=>{
+      events.removeEventListener(String(row.id),notify)
+      events.removeEventListener('reconnect',reconnect)
+    }
+  },[row.id,events])
+  async function load(cursor=null){
+    request.current?.abort()
+    const controller=new AbortController()
+    request.current=controller
+    wait(true)
+    fail('')
+    try{
+      const data=await api('/replies/'+row.id+(cursor?'?before='+cursor:''),null,controller.signal)
+      if(controller.signal.aborted)return
+      if(!cursor&&items.length&&data.rows.some(item=>item.id===items[0].id)){
+        const ids=new Set(data.rows.map(row=>row.id))
+        setItems([...data.rows,...items.filter(item=>!ids.has(item.id))])
+      }else{
+        setItems(old=>cursor?[...old,...data.rows]:data.rows)
+        advance(data.next)
+      }
+    }catch(e){
+      if(!controller.signal.aborted)fail(e.message)
+    }finally{
+      if(!controller.signal.aborted)wait(false)
+    }
+  }
+  useEffect(()=>{
+    if(visible)load()
+    return ()=>request.current?.abort()
+  },[visible,revision,row.id])
+  return <>
+    <tr><td colSpan="3"><article id={'post-'+row.id} tabIndex={-1} style={{marginLeft:Math.min(depth,5)*16}} className={depth?'reply':''}>
+      <div className="by"><b>{row.name[0].toUpperCase()}</b>
+      {row.home?<a href={row.home} rel="noreferrer" target="_blank">{row.name}</a>:<strong>{row.name}</strong>}
+      <small>{row.email}</small><time>{new Date(row.created).toLocaleString()}</time></div>
+      {parent && <a className="parent" href={'#post-'+parent.id}>↑ In reply to {parent.name} · #{parent.id}</a>}
+      <p>{message(row.body)}</p>
+      {!flat&&(available||row.hasReplies)&&<button aria-expanded={visible} onClick={()=>show(!visible)}>{visible?'Hide replies':'Show replies'}</button>}
+      <button onClick={()=>{reply(row);document.querySelector('main>form').scrollIntoView({block:'nearest'})}}>↩ Reply</button>
+      {row.file && <button onClick={()=>open(row.id)}>View attachment</button>}
+    </article></td></tr>
+    {visible&&items.map(child=><Thread key={child.id} row={child} parent={row} depth={depth+1} open={open} reply={reply} events={events}/>)}
+    {visible&&(busy||error||next)&&<tr><td colSpan="3">
+      {error&&<p role="alert">{error}</p>}
+      <button disabled={busy} onClick={()=>load(next)}>{busy?'Loading…':error?'Retry':'Load more replies'}</button>
+    </td></tr>}
+  </>
+}
+
 function App(){
+  const [events]=useState(()=>new EventTarget())
   const [user,setUser]=useState(null)
   useEffect(()=>{api('/auth/me').then(setUser).catch(()=>setUser(null))},[])
   const [search,find]=useState('')
@@ -172,55 +241,48 @@ function App(){
     api(url,null,controller.signal).then(data=>{set(data);fail('')}).catch(e=>{if(e.name!=='AbortError') fail('Unable to load comments')})
     return ()=>controller.abort()
   },[page,sort,direction,version,search])
+  const connection=useRef(null)
+  const subscription=useRef('')
   useEffect(()=>{
-    let socket,timer
+    const roots=search?[]:result.rows.map(row=>row.id)
+    subscription.current=JSON.stringify({roots,listing:!search})
+    if(connection.current?.readyState===1)connection.current.send(subscription.current)
+  },[result,search])
+  useEffect(()=>{
+    let disposed=false,timer,flush,reconnected=false
     function connect(){
-      socket=new WebSocket(location.origin.replace(/^http/,'ws')+'/ws')
-      socket.onopen=()=>{status(true);update()}
-      socket.onmessage=update
-      socket.onclose=()=>{status(false);timer=setTimeout(connect,2000)}
+      const socket=new WebSocket(location.origin.replace(/^http/,'ws')+'/ws')
+      connection.current=socket
+      socket.onopen=()=>{
+        if(disposed)return
+        status(true)
+        socket.send(subscription.current)
+        if(reconnected){
+          update()
+          events.dispatchEvent(new Event('reconnect'))
+        }
+        reconnected=true
+      }
+      socket.onmessage=event=>{
+        const {root,parents}=JSON.parse(event.data)
+        if(!root){
+          flush??=setTimeout(()=>{flush=undefined;update()},400)
+        }else for(const parent of parents)events.dispatchEvent(new Event(String(parent)))
+      }
+      socket.onclose=()=>{
+        if(disposed)return
+        status(false)
+        timer=setTimeout(connect,2000)
+      }
     }
     connect()
-    return ()=>{clearTimeout(timer);socket.onclose=null;socket.close()}
-  },[])
+    return ()=>{disposed=true;clearTimeout(flush);clearTimeout(timer);connection.current?.close()}
+  },[events])
   async function open(id){
     try{const {data}=await api('/files/'+id);view(data);modal.current.showModal()}catch{fail('Could not open attachment')}
   }
-  const [collapsed,collapse]=useState(new Set())
-  function toggle(id){
-    collapse(previous=>{
-      const next=new Set(previous)
-      if(next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
-  }
-  const lookup=new Map(result.rows.map(row=>[row.id,row]))
-  const children=new Map()
-  for(const row of result.rows){
-    const parentId=search?null:row.parent
-    if(!children.has(parentId)) children.set(parentId,[])
-    children.get(parentId).push(row)
-  }
-  const stack=(children.get(null)||[]).map(row=>[row,0]).reverse()
-  const rows=[]
-  while(stack.length){
-    const [row,depth]=stack.pop()
-    const parent=!search && lookup.get(row.parent)
-    const hidden=collapsed.has(row.id)
-    rows.push(<tr key={row.id}><td colSpan="3"><article id={'post-'+row.id} tabIndex={-1} style={{marginLeft:Math.min(depth,5)*16}} className={depth?'reply':''}>
-      <div className="by"><b>{row.name[0].toUpperCase()}</b>
-      {row.home?<a href={row.home} rel="noreferrer" target="_blank">{row.name}</a>:<strong>{row.name}</strong>}
-      <small>{row.email}</small><time>{new Date(row.created).toLocaleString()}</time></div>
-      {parent && <a className="parent" href={'#post-'+parent.id}>↑ In reply to {parent.name} · #{parent.id}</a>}
-      <p>{message(row.body)}</p>
-      {children.has(row.id) && <button aria-expanded={!hidden} onClick={()=>toggle(row.id)}>{hidden?'Show replies':'Hide replies'}</button>}
-      <button onClick={()=>{if(hidden) toggle(row.id);reply(row);document.querySelector('main>form').scrollIntoView({block:'nearest'})}}>↩ Reply</button>
-      {row.file && <button onClick={()=>open(row.id)}>View attachment</button>}
-    </article></td></tr>)
-    if(hidden) continue
-    for(const child of (children.get(row.id)||[]).reverse()) stack.push([child,depth+1])
-  }
+  const rows=result.rows.map(row=><Thread key={(search?'hit':'root')+row.id} row={row}
+    open={open} reply={reply} events={events} flat={Boolean(search)}/>)
   return <><header><div><em>“</em> Margin</div><small>{live?'● Live updates':'Connecting…'}</small><Account user={user} setUser={setUser}/></header>
     <main><section><h1>{search?'Search results':'Discussion'} <sup>{result.count}</sup></h1>
     <form className="search" role="search" onSubmit={event=>{
@@ -238,7 +300,11 @@ function App(){
     {!rows.length && search && <aside><h2>No matching comments</h2><p>Try another word or author.</p></aside>}
     {!rows.length && !search && <aside><span>“</span><h2>Start the conversation</h2><p>Be the first to share a thought or ask a question.</p></aside>}
     {result.count>25 && <div className="row"><button disabled={page===1} onClick={()=>go(page-1)}>Previous</button>{page} / {Math.ceil(result.count/25)}<button disabled={page*25>=result.count} onClick={()=>go(page+1)}>Next</button></div>}
-    </section><Composer key={user?.id||0} user={user} target={target} cancel={()=>reply(null)} done={()=>{reply(null);update()}}/></main>
+    </section><Composer key={user?.id||0} user={user} target={target} cancel={()=>reply(null)} done={()=>{
+      if(target&&!search)events.dispatchEvent(new CustomEvent(String(target.id),{detail:{local:true}}))
+      else update()
+      reply(null)
+    }}/></main>
     <dialog ref={modal} onClick={()=>modal.current.close()}><button>Close ×</button>{file.startsWith('data:image/')?<img src={file} alt="Attachment"/>:<pre>{new TextDecoder().decode(Uint8Array.from(atob(file.split(',')[1]||''),c=>c.charCodeAt(0)))}</pre>}</dialog></>
 }
 createRoot(document.getElementById('root')).render(<App/>)

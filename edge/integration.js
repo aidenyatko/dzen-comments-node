@@ -21,7 +21,7 @@ async function check(){
   await db.connect()
   await db.query("INSERT INTO comments(name,email,home,body,created,ip,agent,attachment) VALUES('Tester','test@example.org','','Hello',123,'127.0.0.1','test','')")
   await db.end()
-  assert.equal(String((await message)[0]),'updated')
+  assert.equal(JSON.parse(String((await message)[0])).root,0)
   socket.close()
   assert.equal((await (await fetch(base+'/comments')).json()).count,initial.count+1)
   const graph=async query=>post('/graphql',{query})

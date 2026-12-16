@@ -16,6 +16,6 @@ export default function(){
     check(response,{'ten root comments':r=>r.status===200 && r.json('data.threads.items').length===10})
   }else{
     const response=http.get(__ENV.BASE+'/comments?page='+(1+visit%20),{headers,tags:{name:'Thread page'}})
-    check(response,{'complete page':r=>r.status===200 && r.json('count')===200000 && r.json('rows').length===125})
+    check(response,{'complete page':r=>r.status===200 && r.json('count')===200000 && r.json('rows').length===25})
   }
 }
