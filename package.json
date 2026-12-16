@@ -22,7 +22,7 @@
   },
   "devDependencies": {
     "typescript": "~5.9.3",
-    "@types/node": "22",
+    "@types/node": "26",
     "@types/express": "5",
     "@types/validator": "13"
   }
