@@ -15,7 +15,7 @@ jobs:
       - run: docker compose run --rm app sh test.sh
       - run: docker compose up -d --wait --wait-timeout 360
       - run: docker compose exec -T -e TEST_DATA=disposable worker node integration.js
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
       - run: TEST_RESTART=1 node session-test.cjs 3101
