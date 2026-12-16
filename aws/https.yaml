@@ -1,7 +1,7 @@
 services:
   edge:
     environment:
-      BEHIND_CADDY: "1"
+      BEHIND_CADDY: '1'
   caddy:
     image: caddy:2-alpine
     network_mode: host
