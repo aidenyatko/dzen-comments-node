@@ -14,7 +14,11 @@ Express handles the board and Sequelize models. The Node gateway enforces public
 
 The separate PostgreSQL search queue lets writes continue during search outages. A version check protects updates made while a bulk request is in flight. Search results resolve to PostgreSQL records before display. GraphQL reads at most 50 threads or children per connection using an indexed ID cursor.
 
-The REST table still loads descendants of each visible root. Busy threads can produce large responses. Each live update prompts connected clients to refresh. Before a larger rollout, page child rows in the UI, scope notifications by subscription, move binary data into object storage and measure sustained concurrent writes and socket fan-out. The demo uses one host with local volumes. It does not provide multi-zone failover or automatic backup recovery.
+The board fetches 25 top-level comments per page. Each row includes a hasReplies flag. Expanding a thread fetches up to 20 direct replies, newest first. The next request uses the last cursor as the before parameter. This bounds the initial response even when one discussion has thousands of replies.
+
+The client batches root list refreshes over 400 ms. For replies, it dispatches WebSocket updates to the affected parent IDs. Before a larger rollout, measure sustained writes and socket fan-out, consider server-side subscriptions, and move binary attachments to object storage.
+
+The demo uses one host with local volumes. It does not provide multi-zone failover or automatic backup recovery.
 
 ## Release
 

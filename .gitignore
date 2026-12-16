@@ -7,3 +7,9 @@ public/bundle.js
 local-ca.crt
 *.pem
 *.key
+
+e2e/test-results/
+e2e/playwright-report/
+
+dist/
+.ruff_cache/
