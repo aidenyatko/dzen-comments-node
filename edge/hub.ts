@@ -1,5 +1,9 @@
+import type {WebSocket,WebSocketServer} from 'ws'
 class DiscussionHub {
-  constructor(server){
+  private readonly channels:Map<number,Set<WebSocket>>
+  private readonly pending:Map<number,Set<number>>
+  private timer?:NodeJS.Timeout
+  constructor(server:WebSocketServer){
     this.channels=new Map()
     this.pending=new Map()
     server.on('connection',socket=>{
@@ -13,7 +17,7 @@ class DiscussionHub {
       const join=()=>{
         for(const id of roots){
           if(!this.channels.has(id))this.channels.set(id,new Set())
-          this.channels.get(id).add(socket)
+          this.channels.get(id)!.add(socket)
         }
       }
       join()
@@ -22,7 +26,7 @@ class DiscussionHub {
       socket.on('message',raw=>{
         try{
           const frame=JSON.parse(raw.toString())
-          if(!Array.isArray(frame.roots)||frame.roots.length>25||!frame.roots.every(id=>Number.isSafeInteger(id)&&id>0))throw Error()
+          if(!Array.isArray(frame.roots)||frame.roots.length>25||!frame.roots.every((id:number)=>Number.isSafeInteger(id)&&id>0))throw Error()
           leave()
           roots=new Set(frame.roots)
           if(frame.listing)roots.add(0)
@@ -31,12 +35,12 @@ class DiscussionHub {
       })
     })
   }
-  enqueue(payload){
-    const change=JSON.parse(payload)
+  enqueue(payload:string){
+    const change:{root:number|null,parent:number|null}=JSON.parse(payload)
     const root=change.root??0
     if(!this.channels.has(root))return
     if(!this.pending.has(root))this.pending.set(root,new Set())
-    this.pending.get(root).add(change.parent??0)
+    this.pending.get(root)!.add(change.parent??0)
     this.timer??=setTimeout(()=>this.flush(),300)
   }
   flush(){
@@ -51,4 +55,4 @@ class DiscussionHub {
     this.pending.clear()
   }
 }
-module.exports=DiscussionHub
+export default DiscussionHub

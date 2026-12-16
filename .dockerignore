@@ -6,3 +6,6 @@ __pycache__
 *.log
 
 e2e
+
+dist
+edge/dist

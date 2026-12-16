@@ -9,5 +9,18 @@
     "pg": "8",
     "redis": "5",
     "ws": "8"
+  },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "~5.9.3",
+    "@types/node": "22",
+    "@types/express": "5",
+    "@types/pg": "8",
+    "@types/ws": "8",
+    "@types/jsonwebtoken": "9",
+    "@types/amqplib": "0.10"
   }
 }

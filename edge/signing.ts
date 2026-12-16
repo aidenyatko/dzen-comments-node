@@ -1,5 +1,5 @@
-const {randomBytes,randomUUID}=require('node:crypto')
-const fs=require('node:fs')
+import {randomBytes,randomUUID} from 'node:crypto'
+import fs from 'node:fs'
 
 function signingKey(){
   const path='/run/margin/signing.key'
@@ -9,7 +9,7 @@ function signingKey(){
       const temp=path+'.'+randomUUID()
       fs.writeFileSync(temp,randomBytes(48).toString('hex'),{flag:'wx',mode:0o600})
       try{fs.linkSync(temp,path)}
-      catch(error){if(error.code!=='EEXIST')throw error}
+      catch(error){if((error as NodeJS.ErrnoException).code!=='EEXIST')throw error}
       finally{fs.unlinkSync(temp)}
     }
     key=fs.readFileSync(path,'utf8').trim()
@@ -17,4 +17,4 @@ function signingKey(){
   if(key.length<48)throw Error('Signing key is too short')
   return key
 }
-module.exports={signingKey}
+export {signingKey}

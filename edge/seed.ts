@@ -1,5 +1,5 @@
-const {Client}=require('pg')
-const {createClient}=require('redis')
+import {Client} from 'pg'
+import {createClient} from 'redis'
 async function seed(){
   if(process.env.TEST_DATA!=='disposable') throw Error('Use an isolated Compose project')
   const db=new Client()

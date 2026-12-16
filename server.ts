@@ -1,14 +1,15 @@
-const express = require('express')
-const { randomInt, randomUUID } = require('crypto')
-const sharp = require('sharp')
-const {db,CommentRepository,CommentService,PublicationConflict}=require('./comments')
-const {CommentPolicy,AttachmentService}=require('./validation')
+import type {Request,Response,NextFunction} from 'express'
+import express from 'express'
+import { randomInt, randomUUID } from 'crypto'
+import sharp from 'sharp'
+import {db,CommentRepository,CommentService,PublicationConflict} from './comments'
+import {CommentPolicy,AttachmentService} from './validation'
 const repository=new CommentRepository()
 const policy=new CommentPolicy()
 class ChallengeExpired extends Error {}
 const app=express()
 app.use(express.json({limit:'8mb'}),express.static('public'))
-const codes=new Map()
+const codes=new Map<string,string>()
 app.get('/captcha', async(req,res)=>{
   const id=randomUUID()
   const code=Array.from({length:5},()=> 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[randomInt(32)]).join('')
@@ -25,7 +26,7 @@ app.get('/replies/:id',async(req,res)=>{
   res.json(await repository.children(Number(req.params.id),cursor===undefined?undefined:Number(cursor)))
 })
 app.get('/files/:id',async(req,res)=>{
-  const row=await repository.get(req.params.id)
+  const row=await repository.get(Number(req.params.id))
   if(!row?.attachment) return res.sendStatus(404)
   res.json({data:row.attachment})
 })
@@ -39,19 +40,19 @@ app.post('/comments',async(req,res)=>{
     if(!expected) throw new ChallengeExpired()
     if(expected!==code?.toUpperCase()) throw Error('Incorrect or expired CAPTCHA')
   }
-  const client={authorId:req.body.author_id??null,fingerprint:req.get('x-client-ip')||req.ip,device:(req.get('user-agent')||'').slice(0,512)}
+  const client={authorId:req.body.author_id??null,fingerprint:req.get('x-client-ip')||req.ip||'unknown',device:(req.get('user-agent')||'').slice(0,512)}
   const row=await service.publish(req.body,client,req.get('idempotency-key'),verify)
   res.status(201).json({id:row.id})
 })
-app.use((err,req,res,next)=>{
+app.use((err:Error,req:Request,res:Response,next:NextFunction)=>{
   if(err instanceof PublicationConflict)return res.status(409).json({error:'Publication key already used with different content'})
   if(err instanceof ChallengeExpired)return res.status(401).json({error:'Refresh your verification code'})
   res.status(err.name.startsWith('Sequelize')?503:400).json({error:err.message==='Incorrect or expired CAPTCHA'?err.message:'Check your fields, markup and attachment'})
 })
-async function start(port){
+async function start(port:number){
   await db.authenticate()
   const server=app.listen(port)
   return server
 }
 if(require.main===module) start(8000)
-module.exports={start,codes,db}
+export {start,codes,db}

@@ -1,14 +1,18 @@
-const {randomUUID,createHmac}=require('node:crypto')
-const messages={400:'Invalid request',401:'Authentication required',403:'Request denied',404:'Not found',
+import type {Cache} from './sessions'
+import type {Request,Response,NextFunction} from 'express'
+declare global {
+  namespace Express {
+    interface Request {fingerprint?:string;verified?:boolean}
+  }
+}
+import {randomUUID,createHmac} from 'node:crypto'
+const messages:Record<number,string>={400:'Invalid request',401:'Authentication required',403:'Request denied',404:'Not found',
   405:'Method not allowed',409:'Account unavailable',413:'File too large',429:'Try again shortly',503:'Service unavailable'}
-const codes={400:'invalid',401:'unauthorized',403:'forbidden',404:'not_found',405:'method',409:'conflict',413:'too_large',429:'rate_limited'}
+const codes:Record<number,string>={400:'invalid',401:'unauthorized',403:'forbidden',404:'not_found',405:'method',409:'conflict',413:'too_large',429:'rate_limited'}
 
 class RequestPolicy {
-  constructor(redis,pepper){
-    this.redis=redis
-    this.pepper=pepper
-  }
-  async handle(req,res,next){
+  constructor(private readonly redis:Cache,private readonly pepper:string){}
+  async handle(req:Request,res:Response,next:NextFunction){
     const start=Date.now()
     const requestId=randomUUID()
     res.set({'X-Request-ID':requestId,'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
@@ -19,7 +23,7 @@ class RequestPolicy {
     const send=res.send.bind(res)
     res.send=value=>{
       if(res.statusCode<400) return send(value)
-      let detail={}
+      let detail:{error?:string;code?:string}={}
       try{detail=JSON.parse(String(value))}catch{}
       const status=res.statusCode
       const error=status>=500?messages[503]:detail.error||messages[status]||'Invalid request'
@@ -36,11 +40,11 @@ class RequestPolicy {
     const limit=route==='/auth'?40:route==='/captcha'?30:route==='/comments'&&req.method==='POST'?20:Number(process.env.READS_PER_MINUTE||300)
     const key='limit:'+req.fingerprint+':'+route+':'+req.method
     const count=await this.redis.eval("local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('EXPIRE',KEYS[1],60) end; return n",{keys:[key]})
-    if(count>limit){
+    if(Number(count)>limit){
       res.set('Retry-After','60')
       return res.status(429).send('')
     }
     next()
   }
 }
-module.exports=RequestPolicy
+export default RequestPolicy

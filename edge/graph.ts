@@ -1,5 +1,7 @@
-const {buildSchema,parse,validate,execute,visit}=require('graphql')
-const {Pool}=require('pg')
+import type {Request,Response} from 'express'
+interface PageArgs { first:number; before?:string; parent:string }
+import {buildSchema,parse,validate,execute,visit} from 'graphql'
+import {Pool} from 'pg'
 const db=new Pool({max:8})
 
 const schema=buildSchema(`
@@ -25,27 +27,27 @@ const schema=buildSchema(`
   }
 `)
 const columns="id,parent,root,name,email,home,body,created,attachment<>'' AS file"
-function key(id){
+function key(id:string){
   if(!/^[1-9][0-9]*$/.test(id)||!Number.isSafeInteger(Number(id))) throw Error('Invalid ID')
   return Number(id)
 }
-async function page(statement,{first,before},...args){
+async function page(statement:string,{first,before}:PageArgs,...args:number[]){
   if(!Number.isInteger(first)||first<1||first>50) throw Error('Request between 1 and 50 items')
   const {rows:items}=await db.query(statement,[...args,before==null?2147483648:key(before),first+1])
   const more=items.length>first
   if(more) items.pop()
   return {items,next:more?items.at(-1).id:null}
 }
-module.exports=function(){
+export default function graph(){
   const latest='SELECT '+columns+' FROM comments WHERE parent IS NULL AND id<$1::bigint ORDER BY id DESC LIMIT $2'
   const children='SELECT '+columns+' FROM comments WHERE parent=$1 AND id<$2::bigint ORDER BY id DESC LIMIT $3'
   const one='SELECT '+columns+' FROM comments WHERE id=$1'
   const rootValue={
-    threads:args=>page(latest,args),
-    replies:args=>page(children,args,key(args.parent)),
-    comment:async({id})=>(await db.query(one,[key(id)])).rows[0]
+    threads:(args:PageArgs)=>page(latest,args),
+    replies:(args:PageArgs)=>page(children,args,key(args.parent)),
+    comment:async({id}:{id:string})=>(await db.query(one,[key(id)])).rows[0]
   }
-  return async(req,res)=>{
+  return async(req:Request,res:Response)=>{
     const {query,variables,operationName}=req.body||{}
     try{
       if(typeof query!=='string'||query.length>4096) throw Error()

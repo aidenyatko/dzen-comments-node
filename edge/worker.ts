@@ -1,13 +1,13 @@
-const {Pool}=require('pg')
+import {Pool} from 'pg'
 const db=new Pool()
-const amqp=require('amqplib')
-const {createClient}=require('redis')
-const {writeFileSync}=require('node:fs')
-const {setTimeout:sleep}=require('node:timers/promises')
+import amqp from 'amqplib'
+import {createClient} from 'redis'
+import {writeFileSync} from 'node:fs'
+import {setTimeout as sleep} from 'node:timers/promises'
 
 const redis=createClient({url:'redis://redis:6379'})
 const queue='comments.created'
-const fatal=error=>{console.error(error);process.exit(1)}
+const fatal=(error:unknown):never=>{console.error(error);process.exit(1)}
 redis.on('error',fatal)
 
 async function run(){
