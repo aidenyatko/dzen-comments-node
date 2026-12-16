@@ -47,3 +47,6 @@ END;
 $$;
 CREATE OR REPLACE TRIGGER comment_search_event AFTER INSERT OR UPDATE OR DELETE ON comments
 FOR EACH ROW EXECUTE FUNCTION queue_search();
+ALTER TABLE comments ADD COLUMN IF NOT EXISTS publication_key VARCHAR(64);
+ALTER TABLE comments ADD COLUMN IF NOT EXISTS publication_hash VARCHAR(64);
+CREATE UNIQUE INDEX IF NOT EXISTS publication_key_unique ON comments(publication_key);

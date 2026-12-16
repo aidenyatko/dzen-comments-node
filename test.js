@@ -7,9 +7,9 @@ require('node:test')('comment lifecycle',async t=>{
   t.after(async()=>{server.close();await db.close()})
   const url='http://localhost:'+server.address().port
   const get=path=>fetch(url+path).then(r=>r.json())
-  const post=async data=>{
+  const post=async (data,key)=>{
     const {id}=await get('/captcha')
-    return fetch(url+'/comments',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,code:codes.get(id),name:'Jane',email:'j@example.com',body:'Hi',...data})})
+    return fetch(url+'/comments',{method:'POST',headers:{'Content-Type':'application/json',...(key?{'Idempotency-Key':key}:{})},body:JSON.stringify({id,code:codes.get(id),name:'Jane',email:'j@example.com',body:'Hi',...data})})
   }
   const preview=await fetch(url+'/preview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'Alice',email:'a@example.org',body:"Example xmlns value <a href=\"https://example.org\" title=\"xmlns\"><code><i><strong>Hi &amp; bye</strong></i></code></a>"})})
   assert.equal(preview.status,200)
@@ -31,6 +31,12 @@ require('node:test')('comment lifecycle',async t=>{
   assert.equal(rows[1].parent,1)
   assert.equal(rows[1].file,true)
   assert.equal(rows[0].ip,undefined)
+  const key='unique-retry-key-001'
+  const responses=await Promise.all([post({body:'Once'},key),post({body:'Once'},key)])
+  assert.ok(responses.every(r=>r.status===201))
+  assert.deepEqual(await responses[0].json(),await responses[1].json())
+  assert.equal((await post({body:'Other'},key)).status,409)
+  assert.equal((await get('/comments')).count,2)
 })
 
 require('node:test')('resize supported images proportionally',async()=>{

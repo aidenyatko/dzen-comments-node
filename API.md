@@ -29,3 +29,9 @@ Use REST for writes and the existing sortable React table. GraphQL offers a read
 - [Account API](ACCOUNTS.md) describes registration, login, GET /auth/me, refresh and logout. Set member to true on an authenticated comment to require a valid session. The server uses account identity for signed-in users.
 - GET /search?q=hello&page=1 returns count and rows for matches, including replies, in relevance order. See [Search](SEARCH.md).
 - Errors contain error, code and requestId. Match requestId to the X-Request-ID header and server logs. HTTP 429 includes Retry-After. See [Privacy and quotas](PRIVACY.md).
+
+## Publication retries
+
+POST /comments accepts Idempotency-Key (16–128 ASCII letters, digits, underscores or hyphens). Use a fresh UUID per intended post. The UI reuses a UUID after a network failure until the draft changes or succeeds. Existing callers can omit the key. A retry of a committed post returns HTTP 201 and its original ID. A changed payload with the same key returns HTTP 409. A first attempt still needs a valid CAPTCHA. A replay does not consume a new challenge or insert another outbox event. The key is scoped to the account, or the anonymous namespace for guests. It must be unguessable. Only hashes are stored. They expire when the comment is removed.
+
+For pre-existing PostgreSQL volumes apply publication.sql before this release using docker compose exec -T db psql -v ON_ERROR_STOP=1 -U margin -d margin < publication.sql from a POSIX shell. Fresh volumes include it.

@@ -18,7 +18,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node session-test.cjs 3101
+      - run: TEST_RESTART=1 node session-test.cjs 3101
       - run: node http-test.cjs 3101
       - run: node search-test.cjs 3101
       - if: failure()

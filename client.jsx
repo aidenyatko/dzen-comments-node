@@ -3,7 +3,7 @@ import {createRoot} from 'react-dom/client'
 
 let renewing
 async function api(path,data,signal,retry=true){
-  const result=await fetch(path,{signal,...(data && {method:'POST',headers:{'Content-Type':'application/json',...(data.token?{Authorization:'Bearer '+data.token}:{})},body:JSON.stringify({...data,token:undefined})})})
+  const result=await fetch(path,{signal,...(data && {method:'POST',headers:{'Content-Type':'application/json',...(data.publicationKey?{'Idempotency-Key':data.publicationKey}:{}),...(data.token?{Authorization:'Bearer '+data.token}:{})},body:JSON.stringify({...data,token:undefined,publicationKey:undefined})})})
   const json=await result.json()
   if(result.status===401 && retry && (path==='/auth/me'||json.code==='session_expired')){
     renewing??=api('/auth/refresh',{},null,false).finally(()=>{renewing=null})
@@ -81,6 +81,7 @@ function Composer({target,cancel,done,user}){
   const [error,fail]=useState('')
   const [preview,show]=useState(null)
   const [busy,setBusy]=useState(false)
+  const publication=useRef(null)
   const editor=useRef()
   const form=useRef()
   async function refresh(){
@@ -119,7 +120,10 @@ function Composer({target,cancel,done,user}){
         if(el.elements.body.value===data.body && el.elements.name.value===data.name) show(data)
       }else{
         if(!/^[a-z0-9]{5}$/i.test(data.code)) throw Error('Enter the five CAPTCHA characters')
-        await api('/comments',{...data,id:captcha.id,token:captcha.token,member:Boolean(user),parent:target?.id??null})
+        const signature=JSON.stringify([data.name,data.email,data.home,data.body,data.attachment,target?.id])
+        if(publication.current?.signature!==signature)publication.current={signature,key:crypto.randomUUID()}
+        await api('/comments',{...data,publicationKey:publication.current.key,id:captcha.id,token:captcha.token,member:Boolean(user),parent:target?.id??null})
+        publication.current=null
         el.elements.body.value=''
         el.elements.file.value=''
         show(null)

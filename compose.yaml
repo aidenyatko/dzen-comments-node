@@ -72,9 +72,11 @@ services:
   edge:
     environment:
       <<: *db
+      JWT_SIGNING_KEY: ${JWT_SIGNING_KEY:-}
       SEARCH_PASSWORD: ${SEARCH_PASSWORD:-local-search-password}
     build: ./edge
     restart: unless-stopped
+    volumes: ["signing:/run/margin"]
     ports: ["127.0.0.1:3101:8000"]
     depends_on:
       worker:
@@ -114,6 +116,7 @@ services:
       elastic:
         condition: service_healthy
 volumes:
+  signing:
   indexdata:
   postgres:
   state:
