@@ -20,6 +20,10 @@ app.get('/captcha', async(req,res)=>{
 })
 const service=new CommentService(repository,policy,new AttachmentService())
 app.get('/comments',async(req,res)=>res.json(await repository.list(req.query)))
+app.get('/replies/:id',async(req,res)=>{
+  const cursor=req.query.before
+  res.json(await repository.children(Number(req.params.id),cursor===undefined?undefined:Number(cursor)))
+})
 app.get('/files/:id',async(req,res)=>{
   const row=await repository.get(req.params.id)
   if(!row?.attachment) return res.sendStatus(404)

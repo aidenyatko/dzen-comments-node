@@ -57,6 +57,12 @@ app.get('/health',async(req,res)=>{
   res.status(ready?200:503).json({ready:Boolean(ready)})
 })
 app.get('/comments',async(req,res)=>res.type("json").send(await listing(req.query,res)))
+app.get('/replies/:id',async(req,res)=>{
+  if(!/^[1-9]\d{0,9}$/.test(req.params.id))return res.status(400).json({error:'Invalid parent'})
+  const cursor=req.query.before
+  const response=await upstream('/replies/'+req.params.id+(cursor===undefined?'':'?before='+encodeURIComponent(String(cursor))))
+  res.status(response.status).json(await response.json())
+})
 app.get('/captcha',async(req,res)=>{
   const response=await upstream('/captcha',req)
   if(!response.ok) throw Error('Challenge unavailable')

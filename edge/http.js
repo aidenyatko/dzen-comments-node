@@ -14,7 +14,7 @@ class RequestPolicy {
     res.set({'X-Request-ID':requestId,'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
       'Cache-Control':'no-store','X-Frame-Options':'DENY'})
     const route=['/comments','/captcha','/preview','/graphql','/health','/search'].includes(req.path)?req.path:
-      req.path.startsWith('/auth/')?'/auth':'/other'
+      req.path.startsWith('/replies/')?'/replies':req.path.startsWith('/auth/')?'/auth':'/other'
     res.on('finish',()=>console.log(JSON.stringify({requestId,route,method:req.method,status:res.statusCode,ms:Date.now()-start})))
     const send=res.send.bind(res)
     res.send=value=>{
