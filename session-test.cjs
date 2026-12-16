@@ -13,6 +13,15 @@ async function test(){
   assert.equal(registration.headers.getSetCookie().length,2)
   assert.ok(registration.headers.getSetCookie().every(c=>/HttpOnly/i.test(c)&&/SameSite=Strict/i.test(c)))
   assert.equal((await (await call('me',null,pair)).json()).name,name)
+  if(process.env.TEST_RESTART==='1'){
+    const {execFileSync}=require('node:child_process')
+    execFileSync('docker',['compose','restart','edge'],{stdio:'inherit'})
+    for(let i=0;i<60;i++){
+      try{if((await fetch(origin+'/health')).ok)break}catch{}
+      await new Promise(resolve=>setTimeout(resolve,1000))
+    }
+    assert.equal((await call('me',null,pair)).status,200)
+  }
   const renewed=await call('refresh',{},pair)
   assert.equal(renewed.status,200)
   assert.equal((await call('refresh',{},pair)).status,401)
