@@ -1,4 +1,4 @@
-FROM node:22-bookworm
+FROM node:25-bookworm
 WORKDIR /edge
 COPY package*.json ./
 RUN npm ci
